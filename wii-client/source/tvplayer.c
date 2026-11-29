@@ -291,6 +291,7 @@ static int fetch(const char *url, mem_t *m, size_t max) {
     if (r != CURLE_OK || code < 200 || code >= 300 || !m->n) {
         if (!abort_req) {
             if (r != CURLE_OK) snprintf(perr, sizeof(perr), "Red: %s %s", curl_easy_strerror(r), errbuf);
+            else if(vod_mode==2&&(code==401||code==403))snprintf(perr,sizeof(perr),T("Twitch denego el acceso al clip (%ld)."),code);
             else if(vod_mode&&(code==401||code==403))snprintf(perr,sizeof(perr),T("VOD restringido o solo suscriptores: Twitch denego acceso (%ld)."),code);
             else snprintf(perr, sizeof(perr), T("El servidor respondio HTTP %ld"), code);
         }
@@ -383,13 +384,13 @@ static int open_master(const char *murl, char *url, int usz) {
     snprintf(url, usz, "%s", murl);
     for (level = 0; level < 3 && !abort_req; level++) {
         if (!fetch(url, &m, 2 * 1024 * 1024)) return 0;
-        if (!strstr((char *)m.d, "#EXTM3U")) { snprintf(perr, sizeof(perr), T("La direccion no es una lista HLS (.m3u8).")); free(m.d); return 0; }
+        if (!strstr((char *)m.d, "#EXTM3U")) { snprintf(perr, sizeof(perr), T("La dirección no es una lista HLS (.m3u8).")); free(m.d); return 0; }
         if (!strstr((char *)m.d, "#EXT-X-STREAM-INF")) { free(m.d); return 1; }
         char base[4096]; snprintf(base, sizeof(base), "%s", eff_url);
         char nu[4096];
         if (!pick_variant((char *)m.d, base, nu, sizeof(nu))) {
             free(m.d);
-            snprintf(perr, sizeof(perr), lim_h ? T("El canal no ofrece 360p/160p (la Wii no puede con 480p o mas).") : T("Lista maestra sin variantes."));
+            snprintf(perr, sizeof(perr), lim_h ? T("El canal no ofrece 360p/160p (la Wii no puede con 480p o más).") : T("Lista maestra sin variantes."));
             return 0;
         }
         free(m.d);
@@ -413,7 +414,7 @@ static int refresh_token(char *url, int usz) {
     memset(&ks, 0, sizeof(ks));
     int live = tw_parse_token((char *)m.d, &ks, murl, sizeof(murl));
     free(m.d);
-    if (live != 1 || strncmp(murl, "https://", 8)) { snprintf(perr, sizeof(perr), T("La transmision termino (el canal ya no esta en vivo).")); return 0; }
+    if (live != 1 || strncmp(murl, "https://", 8)) { snprintf(perr, sizeof(perr), T("La transmisión terminó (el canal ya no está en vivo).")); return 0; }
     snprintf(purl, sizeof(purl), "%s", murl);
     return open_master(purl, url, usz);
 }
@@ -444,6 +445,32 @@ static void *net_thread_body(void *arg) {
     curl_easy_setopt(nc, CURLOPT_ACCEPT_ENCODING, "");
 
     snprintf(pstatus, sizeof(pstatus), T("Conectando..."));
+    if (vod_mode == 2) {
+        /* Clip (v1.2): MP4 progresivo (moov al principio) bajado por rangos de 512 KB; cada rango entra
+           a la misma cola que los segmentos HLS y el demuxer mov lo lee en orden (sin seek hacia atras). */
+        const long CH = 512 * 1024; long long off = 0; int cf = 0;
+        snprintf(variant_info, sizeof(variant_info), "MP4"); sd_stream = 1;
+        snprintf(pstatus, sizeof(pstatus), T("Cargando..."));
+        while (!abort_req) {
+            char rg[64]; mem_t s;
+            while (!abort_req && (sq_count >= 3 || sq_bytes > 8 * 1024 * 1024)) usleep(20000);
+            if (abort_req) break;
+            snprintf(rg, sizeof(rg), "%lld-%lld", off, off + CH - 1);
+            curl_easy_setopt(nc, CURLOPT_RANGE, rg);
+            if (!fetch(purl, &s, 24 * 1024 * 1024)) {
+                if (last_code == 416) break;                 /* pedido despues del final: termino */
+                if (abort_req || last_code == 401 || last_code == 403 || ++cf >= 4) { curl_easy_setopt(nc, CURLOPT_RANGE, NULL); goto fail; }
+                usleep(700 * 1000); continue;
+            }
+            cf = 0;
+            sq_push(s.d, (int)s.n); off += s.n;
+            if (last_code != 206 || (long)s.n < CH) break;   /* 200 = archivo entero; rango corto = final */
+        }
+        curl_easy_setopt(nc, CURLOPT_RANGE, NULL);
+        playlist_complete = 1; net_eof = 1;
+        curl_easy_cleanup(nc); nc = NULL;
+        return NULL;
+    }
     if (!open_master(purl, url, sizeof(url))) {
         if (abort_req || !(last_code == 403 || last_code == 401) || !refresh_token(url, sizeof(url))) goto fail;
     }
@@ -483,7 +510,7 @@ static void *net_thread_body(void *arg) {
             else if (!strncmp(l, "#EXT-X-MEDIA-SEQUENCE:", 22)) seq0 = atoll(l + 22);
             else if (!strncmp(l, "#EXT-X-ENDLIST", 14)) endlist = 1;
             else if (!strncmp(l, "#EXT-X-KEY:", 11) && !strstr(l, "METHOD=NONE")) {
-                snprintf(perr, sizeof(perr), T("Transmision cifrada (DRM/AES): no compatible."));
+                snprintf(perr, sizeof(perr), T("Transmisión cifrada (DRM/AES): no compatible."));
                 free(m.d); goto fail;
             } else if (!strncmp(l, "#EXT-X-MAP:", 11)) {
                 /* fMP4 (Twitch): segmento de inicializacion (moov). Sin BYTERANGE. */
@@ -589,7 +616,7 @@ static void *net_thread_body(void *arg) {
     curl_easy_cleanup(nc); nc = NULL;
     return NULL;
 fail:
-    if (!abort_req) { pstate = TP_ERROR; if (!perr[0]) snprintf(perr, sizeof(perr), T("No se pudo abrir la transmision.")); }
+    if (!abort_req) { pstate = TP_ERROR; if (!perr[0]) snprintf(perr, sizeof(perr), T("No se pudo abrir la transmisión.")); }
     net_eof = 1;
     free(last_init);
     curl_easy_cleanup(nc); nc = NULL;
@@ -760,7 +787,7 @@ static void *dmx_thread_body(void *arg) {
         if(vod_mode&&playlist_complete&&net_eof) {
             u64 end=gettime();while(!abort_req&&(full_blocks()>0||vq_count()>0)&&ticks_to_millisecs(gettime()-end)<5000)usleep(20000);
             if(!abort_req){perr[0]=0;pstate=TP_ENDED;}
-        } else {if(!perr[0])snprintf(perr,sizeof(perr),T("La transmision termino o se corto."));pstate=TP_ERROR;}
+        } else {if(!perr[0])snprintf(perr,sizeof(perr),T("La transmisión terminó o se cortó."));pstate=TP_ERROR;}
     }
 out:
     av_frame_free(&fr); av_packet_free(&pk);
@@ -1003,7 +1030,7 @@ int tp_play(const char *url, int vmode) {
     n_refresh = 0; n_downgrade = 0;
     snprintf(purl, sizeof(purl), "%s", url);
     pstate = TP_CONNECTING;
-    if (!sh_net_ready()) { snprintf(perr, sizeof(perr), T("La red no esta disponible.")); pstate = TP_ERROR; return 0; }
+    if (!sh_net_ready()) { snprintf(perr, sizeof(perr), T("La red no está disponible.")); pstate = TP_ERROR; return 0; }
     last_show_t = gettime();
     if (!start_threads()) {
         snprintf(perr, sizeof(perr), T("No se pudieron crear los hilos.")); pstate = TP_ERROR; return 0;
@@ -1022,8 +1049,8 @@ const char *tp_status(void) {
         int fb = full_blocks();
         snprintf(s, sizeof(s), T("Cargando %d%%"), has_audio ? (fb * 100 / START_BLK > 99 ? 99 : fb * 100 / START_BLK) : 50);
         return s; }
-    case TP_PLAYING: return vod_mode?T("Reproduciendo VOD"):T("En vivo");
-    case TP_ENDED:return T("Fin del VOD");
+    case TP_PLAYING: return vod_mode==2?T("Reproduciendo clip"):vod_mode?T("Reproduciendo VOD"):T("En vivo");
+    case TP_ENDED:return vod_mode==2?T("Fin del clip"):T("Fin del VOD");
     case TP_ERROR: return T("Error");
     }
     return "";

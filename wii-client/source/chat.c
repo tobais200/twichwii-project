@@ -26,6 +26,7 @@ static char login[48];
 static char authpass[2048],authnick[64],outgoing[351],outgoing_tag[600];
 static volatile int authenticated,write_ready;static int rejected;static u64 last_send;
 static char status[96] = "";
+static volatile int connected;
 static mutex_t mtx;
 static int mtx_ok = 0;
 static lwp_t th = LWP_THREAD_NULL;
@@ -111,9 +112,9 @@ static void *chat_thread(void *a) {
             const char *sv = jget(d, "status");
             if (sv) jstr(sv, st, sizeof(st));
             /* The companion server reports its IRC state in Spanish: show the known ones translated. */
-            if (!strncmp(st, "conectando", 10)) snprintf(status, sizeof(status), "%s", T("Conectando..."));
-            else if (!strncmp(st, "conectado", 9)) snprintf(status, sizeof(status), "%s", T("Conectado"));
-            else snprintf(status, sizeof(status), "%s", st);
+            if (!strncmp(st, "conectando", 10)) { connected=0; connected=0; snprintf(status, sizeof(status), "%s", T("Conectando...")); }
+            else if (!strncmp(st, "conectado", 9)) { connected=1; snprintf(status, sizeof(status), "%s", T("Conectado")); }
+            else { connected=0; snprintf(status, sizeof(status), "%s", st); }
             for (e = arr ? jarr_first(arr) : NULL; e; e = jarr_next(e)) {
                 char nm[28] = "", tx[200] = "", co[12] = "";
                 const char *v;
@@ -124,7 +125,7 @@ static void *chat_thread(void *a) {
                 v = jget(e, "sys");
                 push(nm, tx, parse_color(co), v && *jws(v) == 't');
             }
-        } else snprintf(status, sizeof(status), T("sin respuesta del servidor"));
+        } else { connected=0; snprintf(status, sizeof(status), T("sin respuesta del servidor")); }
         sh_resp_free(&r);
         int i;
         for (i = 0; i < 15 && run; i++) usleep(100 * 1000);
@@ -152,13 +153,13 @@ void chat_stop(void) {
         if (th_zombie != th) LWP_JoinThread(th, NULL);
         th = LWP_THREAD_NULL;
     }
-    write_ready=0;outgoing[0]=0;rejected=0;memset(authpass,0,sizeof(authpass));authenticated=0;
+    write_ready=0;outgoing[0]=0;rejected=0;memset(authpass,0,sizeof(authpass));authenticated=0;connected=0;
 }
 
 void chat_start(const char *who) {
     chat_stop();
     if (!mtx_ok) { LWP_MutexInit(&mtx, false); mtx_ok = 1; }
-    if (!reap()) { snprintf(pending_who, sizeof(pending_who), "%s", who); pending_start = 1; snprintf(status, sizeof(status), T("Chat: cerrando la conexion anterior...")); return; }
+    if (!reap()) { snprintf(pending_who, sizeof(pending_who), "%s", who); pending_start = 1; snprintf(status, sizeof(status), T("Chat: cerrando la conexión anterior...")); connected=0; return; }
     LWP_MutexLock(mtx); head = count = 0; gen++; LWP_MutexUnlock(mtx);
     snprintf(login, sizeof(login), "%s", who);
     authenticated=auth_irc_snapshot(authpass,sizeof(authpass),authnick,sizeof(authnick));
@@ -170,6 +171,7 @@ void chat_start(const char *who) {
 
 int chat_gen(void) { return gen; }
 const char *chat_status(void) { return status; }
+int chat_connected(void) { return connected; }
 
 int chat_get(tchat_t *out, int max) {
     int i, n;

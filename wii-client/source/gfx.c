@@ -18,6 +18,9 @@
 #include "guard.h"
 
 static GXRModeObj mode_storage, *rmode;
+#ifndef DEFAULT_ASPECT
+#define DEFAULT_ASPECT 0
+#endif
 static int aspect_mode=0, system_wide=0;
 /* Full-width virtual square-pixel canvas, anamorphically encoded at scanout.
  * No centered 4:3 safe-area box in widescreen mode. */
@@ -141,7 +144,7 @@ void gfx_init(void) {
     }
     VIDEO_Init();
     system_wide=CONF_GetAspectRatio()==CONF_ASPECT_16_9;
-    gfx_set_aspect(0);
+    gfx_set_aspect(DEFAULT_ASPECT);   /* 0 auto; las variantes 4:3 (1) y 16:9 (2) se compilan con -DDEFAULT_ASPECT */
     mode_storage=*VIDEO_GetPreferredMode(NULL);rmode=&mode_storage;
     /* 704 active VI samples: 640 would squeeze circles by 640/704. */
     rmode->fbWidth=FB_W;
@@ -379,6 +382,25 @@ int utf8_next(const char **ps) {
     if ((c & 0xF8) == 0xF0 && s[1] && s[2] && s[3]) { *ps += 4; return '?'; }
     *ps += 1; return '?';
 }
+
+/* Copia src a dst (dstsz bytes) sin cortar una secuencia UTF-8 a medias. */
+char *utf8_copy(char *dst, int dstsz, const char *src) {
+    int n = 0;
+    if (!dst || dstsz <= 0) return dst;
+    if (!src) { dst[0] = 0; return dst; }
+    while (*src) {
+        const char *q = src;
+        if (!utf8_next(&q)) break;
+        int adv = (int)(q - src);
+        if (n + adv >= dstsz) break;
+        memcpy(dst + n, src, adv);
+        n += adv;
+        src = q;
+    }
+    dst[n] = 0;
+    return dst;
+}
+
 
 static const unsigned char *g_bits;   /* bitmap of the glyph returned by glyph() */
 static int g_packed;                   /* 1 = 4-bit CJK bitmap */

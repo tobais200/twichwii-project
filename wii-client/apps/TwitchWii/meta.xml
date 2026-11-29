@@ -2,10 +2,10 @@
 <app version="1">
   <name>TwitchWii</name>
   <coder>tobais200</coder>
-  <version>1.1</version>
-  <release_date>20261126</release_date>
+  <version>1.2</version>
+  <release_date>20261128</release_date>
   <short_description>Unofficial Twitch client for the Nintendo Wii</short_description>
-  <long_description>Watch Twitch live streams and videos on your Wii. Browse a live home grid and a category catalog, search for channels, open a channel page, play recent VODs, and use live chat (read anonymously, or write when signed in).
+  <long_description>Watch Twitch live streams and videos on your Wii. Browse a live home grid and a category catalog, search for channels, open a channel page, play recent VODs, watch a channel's most popular clips, and use live chat (read anonymously, or write when signed in). An active channel poll is shown at the top of the chat with live results (read-only). Use the D-Pad to pick an option and A to open a QR code and vote on twitch.tv from your phone; the Wii does not vote.
 
 Sign in with a QR code (Twitch Device Code Grant). The session is saved on SD, or on USB if no SD is present, and can be refreshed or signed out from Settings. Follow and Subscribe open a QR code to the official Twitch page on your phone; the Wii does not make payments or change follows by itself. VODs play from the beginning; there is no seek or resume. 4:3 and 16:9 are supported.
 

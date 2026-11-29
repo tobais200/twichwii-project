@@ -131,18 +131,68 @@ void ui_spinner(int cx, int cy, int r) {
 
 static char toast_msg[200];
 static u64 toast_t = 0;
-void ui_toast(const char *msg) { snprintf(toast_msg, sizeof(toast_msg), "%s", msg); toast_t = gettime(); }
+void ui_toast(const char *msg) { utf8_copy(toast_msg, sizeof(toast_msg), msg); toast_t = gettime(); }
+
+int ui_toast_visible(void) {
+    if (!toast_msg[0] || !toast_t) return 0;
+    return ticks_to_millisecs(gettime() - toast_t) <= 4300;
+}
 void ui_draw_toast(int ybottom) {
     if (!toast_msg[0] || !toast_t) return;
     u32 ms = ticks_to_millisecs(gettime() - toast_t);
     if (ms > 4300) return;
     int a = ms > 4000 ? (4300 - ms) * 255 / 300 : 255;
-    int w = gfx_text_w(&font_body, toast_msg) + 32;
-    if (w > 560) w = 560;
-    int x = (SCR_W - w) / 2, y = ybottom - 40;
-    gfx_rrect(x, y, w, 32, 16, 0x2C2C36, a * 235 / 255);
-    gfx_rect_a(x + 12, y + 9, 3, 14, C_ACCENT, a);
-    gfx_text_fit(&font_body, x + 22, y + 8, toast_msg, gfx_mix(0x2C2C36, C_TEXT, a), w - 34);
+    int maxw = SCR_W - 48; if (maxw > 560) maxw = 560;
+    int textw = maxw - 34;
+    char **ln = NULL; int nall = ui_wrap(&font_body, toast_msg, textw, &ln), i, tw = 0;
+    if (nall < 1) { free(ln); return; }
+    /* la barra inferior tiene 52 px: 3 lineas no entran; "..." si se corta */
+    int n = nall > 2 ? 2 : nall, cut = nall > n;
+    char last[240];
+    last[0] = 0;
+    if (n > 0) {
+        snprintf(last, sizeof(last), "%s", ln[n - 1]);
+        if (cut) {
+            size_t L = strlen(last);
+            if (L + 4 < sizeof(last)) { memcpy(last + L, "\xe2\x80\xa6", 4); last[L + 3] = 0; }
+            while (last[0] && gfx_text_w(&font_body, last) > textw) {
+                /* recortar un caracter UTF-8 antes de los puntos */
+                char *p = last; size_t nch = 0, lasti = 0;
+                while (*p && strcmp(p, "\xe2\x80\xa6")) {
+                    lasti = (size_t)(p - last);
+                    if ((unsigned char)*p < 0x80) p++;
+                    else if ((*p & 0xE0) == 0xC0 && p[1]) p += 2;
+                    else if ((*p & 0xF0) == 0xE0 && p[1] && p[2]) p += 3;
+                    else if ((*p & 0xF8) == 0xF0 && p[1] && p[2] && p[3]) p += 4;
+                    else p++;
+                    nch++;
+                }
+                if (nch <= 1) { snprintf(last, sizeof(last), "\xe2\x80\xa6"); break; }
+                last[lasti] = 0;
+                memcpy(last + lasti, "\xe2\x80\xa6", 4);
+                last[lasti + 3] = 0;
+            }
+        }
+    }
+    for (i = 0; i < n; i++) {
+        const char *s = (i == n - 1 && last[0]) ? last : ln[i];
+        int cw = gfx_text_w(&font_body, s); if (cw > tw) tw = cw;
+    }
+    int w = tw + 32; if (w > maxw) w = maxw;
+    int lh = font_body.line_h; if (lh < 16) lh = 16;
+    int h = 12 + n * lh;
+    int bar = 52; /* OSD_BOT = SCR_H-52; no salir de la barra si se dibuja ahi */
+    if (ybottom >= SCR_H - 4 && h > bar) h = bar;
+    int x = (SCR_W - w) / 2, y = ybottom - h;
+    if (y < 4) y = 4;
+    gfx_rrect(x, y, w, h, 12, 0x2C2C36, a * 235 / 255);
+    gfx_rect_a(x + 10, y + (h - 14) / 2, 3, 14, C_ACCENT, a);
+    for (i = 0; i < n; i++) {
+        const char *s = (i == n - 1 && last[0]) ? last : ln[i];
+        gfx_text(&font_body, x + 22, y + 6 + i * lh, s, gfx_mix(0x2C2C36, C_TEXT, a));
+    }
+    for (i = 0; i < nall; i++) free(ln[i]);
+    free(ln);
 }
 
 /* ---------------- espera ---------------- */
@@ -158,8 +208,8 @@ static void busy_draw(void) {
 }
 
 void sui_busy(const char *title, const char *msg) {
-    snprintf(busy_title, sizeof(busy_title), "%s", title);
-    snprintf(busy_msg, sizeof(busy_msg), "%s", msg);
+    utf8_copy(busy_title, sizeof(busy_title), title);
+    utf8_copy(busy_msg, sizeof(busy_msg), msg);
     busy_on = 1;
     busy_draw();
     thumbs_pause(1);
@@ -426,7 +476,7 @@ int sui_text_input_ex(const char *title, const char *hint, char *buf, int max,co
                 gfx_rrect(fx, fy, fw, fh, 10, 0x0B0B0E, 255);
                 gfx_rframe(fx, fy, fw, fh, 10, 2, C_ACCENT, 255);
                 gfx_icon(IC_SEARCH, fx + 22, fy + fh / 2, 18, C_DIM);
-                gfx_text_c(&font_small, SCR_W / 2, py + ph - 22, has_emo ? T("A: tecla   B: borrar   +: aceptar   -: cancelar   2: emotes") : T("A: tecla   B: borrar   +: buscar   -: cancelar   (tambien teclado USB)"), C_FAINT);
+                gfx_text_c(&font_small, SCR_W / 2, py + ph - 22, has_emo ? T("A: tecla   B: borrar   +: aceptar   -: cancelar   2: emotes") : T("A: tecla   B: borrar   +: buscar   -: cancelar   (también teclado USB)"), C_FAINT);
                 gfx_noclip();
 #ifdef KBD_BENCH
                 unsigned kq2 = KBT();
@@ -569,7 +619,7 @@ int sui_text_input_ex(const char *title, const char *hint, char *buf, int max,co
                     memcpy(buf + len, ins, strlen(ins)); len += strlen(ins);
                     if (buf[len - 1] != ' ') buf[len++] = ' ';
                     buf[len] = 0;
-                } else ui_toast(T("No entra: el mensaje ya esta lleno."));
+                } else ui_toast(T("No entra: el mensaje ya está lleno."));
             }
             wait_release();
             need_full = 1;   /* la grilla de emotes pisó el lienzo: capa estatica de nuevo */
@@ -668,10 +718,18 @@ int ui_wrap(const void *fontp, const char *text, int maxw, char ***out) {
                     take=k>0?k:take-1;
                 } else {
                     k=take-1;while(k>0&&s[k]!=' ')k--;
-                    take=k>0?k:take-1;
+                    if(k>0) take=k;
+                    else {
+                        /* sin espacio: retroceder un caracter UTF-8, nunca a media secuencia */
+                        k=take-1;while(k>0&&((unsigned char)s[k]&0xC0)==0x80)k--;
+                        take=k>0?k:take;
+                    }
                 }
             }
-            if(take<=0)take=*s?1:0;
+            if(take<=0){
+                const char *q=s; utf8_next(&q); take=(int)(q-s);
+                if(take<=0) take=*s?1:0;
+            }
             if(n>=cap) {
                 int nc=cap*2;char **nv=realloc(v,nc*sizeof(*v));
                 if(!nv){free(line);goto oom;}v=nv;cap=nc;

@@ -18,7 +18,7 @@
 
 #include "clock_sync.h"
 
-#define TV_VERSION "1.1"
+#define TV_VERSION "1.2"
 #define TV_UA          "Mozilla/5.0 (Nintendo Wii; U; ; 3642; es) AppleWebKit/535.19 (KHTML, like Gecko) TwitchWii/" TV_VERSION
 #define TV_CFG_DIR     "sd:/apps/TwitchWii/"
 #define TV_APP_NAME    "TwitchWii"
@@ -35,6 +35,11 @@ typedef struct { int x, y, valid, virt, idle; u32 held; } in_ptr_t;
 extern in_ptr_t in_ptr;
 void input_init(void);
 u32  in_poll(void);
+void in_flush(void);                 /* tras una carga bloqueante: ignorar botones hasta soltarlos */
+int  in_plus_edge(u32 d);            /* + fresco, confirmado ~90 ms despues; se cancela si llega A */
+void in_plus_cancel(void);           /* clips/VOD: no dejar un + pendiente cambiar la vista */
+int  in_minus_edge(u32 d);           /* - con la misma ventana de 90 ms y cancelacion por A */
+void in_minus_cancel(void);
 int  in_key(void);
 void in_inject_key(int k);
 void in_inject_btn(u32 b);
@@ -78,7 +83,9 @@ void ui_panel(int x, int y, int w, int h, const char *title);
 void ui_spinner(int cx, int cy, int r);
 int  ui_wrap(const void *font, const char *text, int maxw, char ***lines);
 void ui_toast(const char *msg);
+void qr_draw(const char *url);          /* mismo renderer que el login QR */
 void ui_draw_toast(int ybottom);
+int  ui_toast_visible(void);
 void ui_logo(int x, int y, int s);
 void ui_busy_tick(void);
 /* intro.c: pantalla de arranque + musica */
@@ -192,6 +199,19 @@ int  tw_channel(const char *login, kstream_t *s, tvod_t *vods, int maxv, int *nv
 int  tw_play_url(const kstream_t *s, char *url, int usz, char *refresh, int rsz, int *max_h, char *err, int esz);
 int  tw_vod_url(const tvod_t *v, char *url, int usz, char *err, int esz);
 int  tw_parse_token(const char *json, kstream_t *info, char *url, int usz);
+/* clips del canal (v1.2): los mas vistos del periodo. period 0 = 7 dias, 1 = 30 dias, 2 = todos */
+typedef struct { char slug[112]; char title[160]; char creator[48]; char cat[48]; char created[24]; char thumb[768]; int views, duration; } tclip_t;
+typedef struct { tclip_t *v; int n, cap; } tcliplist_t;
+void tcliplist_clear(tcliplist_t *l);
+int  tw_clips(const char *login, int period, tcliplist_t *out, char *err, int esz);
+int  tw_clip_url(const tclip_t *c, char *url, int usz, char *err, int esz);
+/* encuestas (v1.2, solo lectura): poll.c consulta la encuesta activa del canal mientras se ve el chat */
+#define POLL_MAXC 6
+typedef struct { int active; char title[128]; int n; char choice[POLL_MAXC][64]; int votes[POLL_MAXC]; int total; long remain_ms; } tpoll_t;
+void poll_start(const char *login);
+void poll_stop(void);
+int  poll_get(tpoll_t *p);   /* 1 si hay una encuesta activa (remain_ms ya descontado) */
+int  poll_gen(void);
 
 /* ---- chat.c: chat de solo lectura (via companion), hilo propio ---- */
 /* ne emotes de Twitch en text[eat[i]..+elen[i]], id en eid (tag IRC "emotes"). */
@@ -205,6 +225,7 @@ int chat_auth_rejected(void);
 int  chat_gen(void);                         /* cambia cuando llega algo */
 int  chat_get(tchat_t *out, int max);        /* ultimos mensajes (mas viejo primero) */
 const char *chat_status(void);
+int chat_connected(void);
 
 /* ---- thumbs.c: miniaturas/avatares RGB del companion, en un hilo aparte ---- */
 typedef struct { int w, h; u32 *px; } kimg_t;
@@ -244,7 +265,7 @@ typedef struct {
     double pts;
     u8 *y, *u, *v;
 } tv_pic_t;
-void tp_set_vod(int vod);
+void tp_set_vod(int vod);   /* 0 vivo, 1 VOD, 2 clip (MP4 progresivo por rangos) */
 void  tp_init(void);
 int   tp_play(const char *url, int vmode);
 void  tp_set_limits(int max_h, const char *refresh_api_url);

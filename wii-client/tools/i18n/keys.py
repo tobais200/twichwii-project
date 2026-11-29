@@ -23,7 +23,7 @@ def keys():
                 for x in re.findall(r'"((?:[^"\\\n]|\\.)*)"',m.group(1)): ks.setdefault(dec(x),'main.c/display')
         if fn=='twitchapi.c':
             for x in ['Proxy 360p','Transcodificado 270p','Directo (HTTPS)']: ks.setdefault(x,'twitchapi.c/pm')
-    for x in ['Sin sesion','Estado sin consultar']: ks.setdefault(x,'init')
+    for x in ['Sin sesión','Estado sin consultar']: ks.setdefault(x,'init')
     ks.pop('',None)
     return ks
 if __name__=='__main__':

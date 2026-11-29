@@ -14,6 +14,7 @@
 static int kb_ok = 0;
 static int keyq[64], kq_head = 0, kq_tail = 0;
 static u32 inj_btn = 0;
+static u32 flush_held = 0;
 static int rep_cnt = 0;
 static u32 rep_btn = 0;
 static u64 rep_t0 = 0, rep_last = 0;
@@ -36,6 +37,7 @@ static void push_key(int k) {
 }
 void in_inject_key(int k) { push_key(k); }
 void in_inject_btn(u32 b) { inj_btn |= b; }
+
 
 static u32 map_classic(u32 c) {
     u32 d = c & 0xFFFF;
@@ -67,7 +69,94 @@ static u32 map_gc(u16 g) {
     return d;
 }
 
+#define BTN_DEBOUNCE_MS 300
+#define BTN_PENDING_MS  90
+#define BTN_LOOKBACK_MS 150
+/* Flanco de + y - segun Held propio. Se espera ~90 ms antes de confirmarlo:
+   si aparece A u otro boton en esa ventana, o si hubo otro boton en los
+   ~150 ms previos, se descarta (el fantasma 4:3 llega solo, un cuadro antes de A). */
+typedef struct {
+    u32 mask;
+    u64 edge_t, pend_t, other_t;
+    int was_held, confirm;
+} btn_edge_t;
+static btn_edge_t plus_e = { WPAD_BUTTON_PLUS };
+static btn_edge_t minus_e = { WPAD_BUTTON_MINUS };
+
+static void btn_edge_track(btn_edge_t *e, u32 held, u32 down) {
+    u64 now = gettime();
+    int h = !!(held & e->mask);
+    u32 other = (held | down) & ~e->mask;
+    if (other) e->other_t = now;
+    e->confirm = 0;
+
+    if (h && !e->was_held) {
+        if (!e->edge_t || ticks_to_millisecs(now - e->edge_t) >= BTN_DEBOUNCE_MS)
+            e->pend_t = now;
+        else
+            e->pend_t = 0;
+    }
+    if (e->pend_t) {
+        int other_now = other != 0;
+        int other_recent = e->other_t && ticks_to_millisecs(now - e->other_t) < BTN_LOOKBACK_MS;
+        int other_before = e->other_t && e->other_t <= e->pend_t &&
+            ticks_to_millisecs(e->pend_t - e->other_t) < BTN_LOOKBACK_MS;
+        if (other_now || other_recent || other_before) {
+            e->pend_t = 0;
+        } else if (ticks_to_millisecs(now - e->pend_t) >= BTN_PENDING_MS) {
+            e->confirm = 1;
+            e->edge_t = now;
+            e->pend_t = 0;
+        }
+    }
+    e->was_held = h;
+}
+static void btn_edge_cancel(btn_edge_t *e) {
+    e->pend_t = 0;
+    e->confirm = 0;
+}
+static int btn_edge_take(btn_edge_t *e, u32 d) {
+    /* A (u otro) en este muestreo, incluso si se agrego despues de in_poll
+       (teclado USB), cancela un flanco pendiente o recien confirmado. */
+    if (d & ~e->mask) {
+        e->pend_t = 0;
+        e->confirm = 0;
+        e->other_t = gettime();
+        return 0;
+    }
+    if (!e->confirm) return 0;
+    e->confirm = 0;
+    return 1;
+}
+void in_plus_track(u32 held, u32 down) {
+    btn_edge_track(&plus_e, held, down);
+    btn_edge_track(&minus_e, held, down);
+}
+void in_plus_cancel(void) { btn_edge_cancel(&plus_e); }
+void in_minus_cancel(void) { btn_edge_cancel(&minus_e); }
+int in_plus_edge(u32 d) { return btn_edge_take(&plus_e, d); }
+int in_minus_edge(u32 d) { return btn_edge_take(&minus_e, d); }
+
 static lwp_t input_owner = LWP_THREAD_NULL;
+void in_flush(void) {
+    /* Despues de un BUSY: el siguiente ScanPads puede volver a entregar
+       el A/B que se pulso durante la espera. Se ignoran hasta soltarlos. */
+    if (input_owner != LWP_THREAD_NULL && LWP_GetSelf() != input_owner) return;
+    guard_beat();
+    WPAD_ScanPads();
+    PAD_ScanPads();
+    flush_held = map_classic(WPAD_ButtonsHeld(0)) | map_gc(PAD_ButtonsHeld(0));
+    inj_btn = 0;
+    kq_head = kq_tail;
+    rep_btn = 0; rep_cnt = 0;
+    plus_e.edge_t = plus_e.pend_t = 0;
+    plus_e.confirm = 0;
+    plus_e.was_held = !!(flush_held & WPAD_BUTTON_PLUS);
+    minus_e.edge_t = minus_e.pend_t = 0;
+    minus_e.confirm = 0;
+    minus_e.was_held = !!(flush_held & WPAD_BUTTON_MINUS);
+}
+
 u32 in_poll(void) {
     if (input_owner == LWP_THREAD_NULL) input_owner = LWP_GetSelf();
     if (LWP_GetSelf() != input_owner) return 0;
@@ -79,6 +168,8 @@ u32 in_poll(void) {
     d = map_classic(WPAD_ButtonsDown(0)) | map_gc(PAD_ButtonsDown(0));
     held = map_classic(WPAD_ButtonsHeld(0)) | map_gc(PAD_ButtonsHeld(0));
     d |= inj_btn; inj_btn = 0;
+    if (flush_held) { d &= ~flush_held; flush_held &= held; }
+    in_plus_track(held, d);
     now = gettime();
 
     /* autorepeticion de la cruceta (400 ms, luego cada 90 ms) */
@@ -115,6 +206,9 @@ u32 in_poll(void) {
         in_ptr.virt = 1;
     }
     if (!forced && wd && wd->ir.valid) in_ptr.virt = 0;
+#ifdef POLL_DEMO
+    in_ptr.valid = 0;   /* capturas de prueba: solo botones (sin puntero IR) */
+#endif
     if (vx < 0) vx = 0; if (vx >= SCR_W) vx = SCR_W-1;
     if (vy < 0) vy = 0; if (vy > 479) vy = 479;
     in_ptr.x = (int)vx; in_ptr.y = (int)vy;

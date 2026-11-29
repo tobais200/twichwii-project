@@ -48,6 +48,7 @@ int  gfx_text_w(const Font *f, const char *utf8);
 int  gfx_text_fit(const Font *f, int x, int y, const char *utf8, u32 c, int maxw);
 void gfx_text_c(const Font *f, int cx, int y, const char *utf8, u32 c);
 int  utf8_next(const char **s);
+char *utf8_copy(char *dst, int dstsz, const char *src); /* no corta un caracter UTF-8 */
 u32  gfx_mix(u32 a, u32 b, int t);   /* t 0..255 */
 void gfx_blit_round(const u32 *px, int pw, int ph, int x, int y, int r);   /* r = pw/2: circulo */
 void gfx_blit_scaled(const u32 *px, int pw, int ph, int x, int y, int w, int h);

@@ -9,42 +9,42 @@
 #include "qrcodegen.h"
 #define OX ((SCR_W-640)/2)
 static void wrap(int x,int y,const char*s,int w,u32 color){char**lines;int n=ui_wrap(&font_body,s,w,&lines);for(int i=0;i<n;i++){gfx_text(&font_body,x,y+i*20,lines[i],color);free(lines[i]);}free(lines);}
-static void qr_draw(const char*url){uint8_t qr[qrcodegen_BUFFER_LEN_FOR_VERSION(20)],tmp[sizeof(qr)];if(!url[0]||!qrcodegen_encodeText(url,tmp,qr,qrcodegen_Ecc_LOW,1,20,qrcodegen_Mask_AUTO,true))return;int n=qrcodegen_getSize(qr),scale=220/(n+8),x=42+OX+(220-(n+8)*scale)/2,y=100;gfx_rect(x,y,(n+8)*scale,(n+8)*scale,0xffffff);for(int j=0;j<n;j++)for(int i=0;i<n;i++)if(qrcodegen_getModule(qr,i,j))gfx_rect(x+(i+4)*scale,y+(j+4)*scale,scale,scale,0);}
+void qr_draw(const char*url){uint8_t qr[qrcodegen_BUFFER_LEN_FOR_VERSION(20)],tmp[sizeof(qr)];if(!url[0]||!qrcodegen_encodeText(url,tmp,qr,qrcodegen_Ecc_LOW,1,20,qrcodegen_Mask_AUTO,true))return;int n=qrcodegen_getSize(qr),scale=220/(n+8),x=42+OX+(220-(n+8)*scale)/2,y=100;gfx_rect(x,y,(n+8)*scale,(n+8)*scale,0xffffff);for(int j=0;j<n;j++)for(int i=0;i<n;i++)if(qrcodegen_getModule(qr,i,j))gfx_rect(x+(i+4)*scale,y+(j+4)*scale,scale,scale,0);}
 void auth_screen(void){thumbs_pause(1);ui_set_backdrop(NULL);
  if(auth_due())auth_ensure();
- if(auth_configured()&&!auth_ready()&&!auth_has_session()&&!auth_url()[0]){gfx_clear(C_BG);ui_panel(20+OX,20,600,440,T("Iniciar sesion"));ui_spinner(120,200,24);gfx_text_c(&font_bold,SCR_W/2,260,T("Preparando QR de autorizacion..."),C_TEXT);ui_present();auth_begin();}
+ if(auth_configured()&&!auth_ready()&&!auth_has_session()&&!auth_url()[0]){gfx_clear(C_BG);ui_panel(20+OX,20,600,440,T("Iniciar sesión"));ui_spinner(120,200,24);gfx_text_c(&font_bold,SCR_W/2,260,T("Preparando QR de autorización..."),C_TEXT);ui_present();auth_begin();}
  while(SYS_MainLoop()){u32 d=in_poll();ui_begin(d);if(d&(WPAD_BUTTON_B|WPAD_BUTTON_HOME))break;auth_poll();
 #ifdef AUTH_PUBLIC_MOCK
  auth_test_stage=auth_ready()?15:14;
 #endif
- gfx_clear(C_BG);ui_panel(20+OX,20,600,440,T("Iniciar sesion - escanea y autoriza"));
+ gfx_clear(C_BG);ui_panel(20+OX,20,600,440,T("Iniciar sesión - escaneá y autorizá"));
 #ifdef AUTH_MOCK
- gfx_text_c(&font_bold,SCR_W/2,72,T("SIMULACION LOCAL - CUENTA Y SERVIDORES FALSOS"),C_WARN);
+ gfx_text_c(&font_bold,SCR_W/2,72,T("SIMULACIÓN LOCAL - CUENTA Y SERVIDORES FALSOS"),C_WARN);
 #else
- gfx_text_c(&font_small,SCR_W/2,72,T("No se piden Client IDs ni contrasenas de cuenta en la Wii."),C_DIM);
+ gfx_text_c(&font_small,SCR_W/2,72,T("No se piden Client IDs ni contraseñas de cuenta en la Wii."),C_DIM);
 #endif
  if(!auth_configured()){
   gfx_icon(IC_USER,150+OX,180,64,C_ACCENT);gfx_text_fit(&font_title,270+OX,105,T("Sin configurar"),C_WARN,326);
-  wrap(270+OX,150,T("Version sin configurar por el desarrollador. El desarrollador debe completar la configuracion de login y recompilar. No tenes que crear una app ni ingresar IDs."),315,C_TEXT);
-  wrap(44+OX,290,T("Este paquete de prueba tiene las constantes de publicacion vacias. No se puede inventar un QR de autorizacion valido."),550,C_DIM);
+  wrap(270+OX,150,T("Versión sin configurar por el desarrollador. El desarrollador debe completar la configuración de login y recompilar. No tenes que crear una app ni ingresar IDs."),315,C_TEXT);
+  wrap(44+OX,290,T("Este paquete de prueba tiene las constantes de publicación vacías. No se puede inventar un QR de autorización válido."),550,C_DIM);
  }else if(auth_ready()){
   gfx_icon(IC_USER,150+OX,180,64,C_ACCENT);gfx_text_c(&font_small,150+OX,240,T("Cuenta conectada"),C_DIM);gfx_text_fit(&font_title,282+OX,104,auth_login(),C_ACCENT,310);
-  wrap(282+OX,150,T("Listo. Volve al directo y pulsa Escribir. Corazon y Suscribirse abren la web oficial del canal en el telefono."),300,C_TEXT);
+  wrap(282+OX,150,T("Listo. Volvé al directo y pulsá Escribir. Corazón y Suscribirse abren la web oficial del canal en el teléfono."),300,C_TEXT);
  }else if(auth_url()[0]){
   qr_draw(auth_url());gfx_text_fit(&font_title,282+OX,104,auth_code(),C_ACCENT,310);
 #ifdef WII_TWITCH_AUTH
-  wrap(282+OX,150,T("Escanea el QR, inicia sesion en Twitch y autoriza TwitchWii. Tambien podes abrir twitch.tv/activate y escribir este codigo."),300,C_TEXT);
-  wrap(282+OX,260,T("Conexion directa a Twitch. Permisos: chat y lectura de Seguidos."),300,C_DIM);
+  wrap(282+OX,150,T("Escaneá el QR, iniciá sesión en Twitch y autorizá TwitchWii. También podés abrir twitch.tv/activate y escribir este código."),300,C_TEXT);
+  wrap(282+OX,260,T("Conexión directa a Twitch. Permisos: chat y lectura de Seguidos."),300,C_DIM);
 #else
-  wrap(282+OX,150,T("Escanea, inicia sesion en Twitch y aproba. Al finalizar volve a la Wii: no copies URLs ni codigos."),300,C_TEXT);
+  wrap(282+OX,150,T("Escaneá, iniciá sesión en Twitch y aprobá. Al finalizar volvé a la Wii: no copies URLs ni códigos."),300,C_TEXT);
   wrap(282+OX,260,T("El relay del desarrollador solo gestiona OAuth. El chat va directo a Twitch."),300,C_DIM);
 #endif
   gfx_text_fit(&font_small,42+OX,310,auth_url(),C_DIM,556);
- }else{gfx_icon(IC_USER,150+OX,180,64,C_ACCENT);wrap(282+OX,145,T("No se obtuvo un QR. Revisa Internet y pulsa Nuevo QR. Si sigue fallando, contacta al desarrollador."),300,C_TEXT);}
+ }else{gfx_icon(IC_USER,150+OX,180,64,C_ACCENT);wrap(282+OX,145,T("No se obtuvo un QR. Revisá Internet y pulsá Nuevo QR. Si sigue fallando, contactá al desarrollador."),300,C_TEXT);}
  gfx_rrect(34+OX,332,572,30,8,C_PANEL2,255);gfx_text_fit(&font_small,44+OX,340,auth_status(),C_TEXT,552);
  if(auth_configured()&&ui_button(42+OX,382,168,32,T("Nuevo QR"),IC_NEXT,BS_ACCENT,0))auth_begin();
- if(auth_configured()&&ui_button(220+OX,382,190,32,T("Cerrar sesion"),IC_STOP,BS_NORMAL,0))auth_logout();
- if(auth_has_session()&&ui_button(42+OX,420,270,30,T("Renovar sesion"),IC_NEXT,BS_NORMAL,0))auth_refresh_now();
+ if(auth_configured()&&ui_button(220+OX,382,190,32,T("Cerrar sesión"),IC_STOP,BS_NORMAL,0))auth_logout();
+ if(auth_has_session()&&ui_button(42+OX,420,270,30,T("Renovar sesión"),IC_NEXT,BS_NORMAL,0))auth_refresh_now();
  int back=ui_button(436+OX,416,162,30,T("Volver"),IC_BACK,BS_NORMAL,0);ui_present();if(back)break;
  }
 }
@@ -91,7 +91,7 @@ static void tw_load(const char*channel){
 static int kb_emote(char*out,int cap){
  if(!tw_n||strcmp(tw_chan,kb_chan_tw))tw_load(kb_chan_tw);
  tw_seen();
- if(!tw_n){sui_message(T("Emotes"),T("No se pudieron cargar emotes y todavia no aparecio ninguno en el chat."));return 0;}
+ if(!tw_n){sui_message(T("Emotes"),T("No se pudieron cargar emotes y todavía no apareció ninguno en el chat."));return 0;}
  /* bloqueados al final de su grupo */
  static emo_item_t sorted[TW_NEM];int n=0;for(int pass=0;pass<2;pass++)for(int i=0;i<tw_n;i++)if(tw_em[i].locked==pass)sorted[n++]=tw_em[i];
  const char*const groups[3]={T("Canal"),T("Globales"),T("Vistos")};static int sel=0;char title[96];snprintf(title,sizeof(title),T("Emotes - #%s"),tw_chan);
@@ -132,22 +132,22 @@ void auth_test_own_echo(const char*channel,const char*text){
 }
 #endif
 void auth_compose(const char *channel,unsigned long broadcaster){
- if(!auth_ready()){ui_toast(T("Primero inicia sesion en Ajustes"));return;}
- char text[351]="",hint[192];snprintf(hint,sizeof(hint),T("Cuenta: %s / #%s. Enviar publica el mensaje. Max. 350 bytes."),auth_login(),channel);
+ if(!auth_ready()){ui_toast(T("Primero iniciá sesión en Ajustes"));return;}
+ char text[351]="",hint[192];snprintf(hint,sizeof(hint),T("Cuenta: %s / #%s. Enviar publica el mensaje. Máx. 350 bytes."),auth_login(),channel);
 #ifdef AUTH_MOCK
  auth_test_stage=4;
 #endif
  kb_chan_tw=channel?channel:"";sui_kb_emote_hook=kb_emote;sui_kb_preview=kb_preview;
- int ok=sui_text_input_ex(T("Escribir en el chat"),hint,text,350,T("Enviar"),T("Escribi tu mensaje"));
+ int ok=sui_text_input_ex(T("Escribir en el chat"),hint,text,350,T("Enviar"),T("Escrib\xc3\xad tu mensaje"));
  sui_kb_emote_hook=NULL;sui_kb_preview=NULL;
 #ifdef AUTH_MOCK
  auth_test_stage=5;
 #endif
  if(!ok)return;{size_t n=strlen(text);while(n&&text[n-1]==' ')text[--n]=0;}   /* sin el espacio final del selector */
- if(!auth_message_valid(text)){ui_toast(T("Mensaje vacio, muy largo o con caracteres de control. No enviado."));return;}
+ if(!auth_message_valid(text)){ui_toast(T("Mensaje vacío, muy largo o con caracteres de control. No enviado."));return;}
 #ifdef WII_TWITCH_AUTH
  static char etag[600];if(!tw_n||strcmp(tw_chan,kb_chan_tw))tw_load(kb_chan_tw);kb_emote_tag(text,etag,sizeof(etag));
- if(!chat_send_text_e(text,etag))ui_toast(T("No enviado: chat conectando, ocupado o limite de frecuencia."));else ui_toast(T("En cola IRC. Un aviso del servidor puede rechazarlo."));
+ if(!chat_send_text_e(text,etag))ui_toast(T("No enviado: chat conectando, ocupado o límite de frecuencia."));else ui_toast(T("En cola IRC. Un aviso del servidor puede rechazarlo."));
 #else
  if(auth_kick_send(broadcaster,text)){chat_local_echo(auth_login(),text);ui_toast(T("Twitch acepto el mensaje"));}else ui_toast(auth_status());
 #endif

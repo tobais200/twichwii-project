@@ -41,13 +41,13 @@ static void irc_tag(const char *line, const char *key, char *out, int sz) {
     }
 }
 static int irc_line(irc_conn *c, char *line) {
-    if (!strncmp(line, "HTTP/", 5)) { snprintf(status,sizeof(status),"%s",T("IRC TCP rechazado; probando TLS/WSS...")); return 0; }
+    if (!strncmp(line, "HTTP/", 5)) { connected=0;snprintf(status,sizeof(status),"%s",T("IRC TCP rechazado; probando TLS/WSS...")); return 0; }
     if (!strncmp(line, "PING ", 5)) { char pong[4104]; snprintf(pong, sizeof(pong), "PONG %s\r\n", line + 5); return irc_send(c, pong); }
     if (strstr(line, " RECONNECT")) return 0;
-    if(strstr(line," 001 ")) {c->welcomed=1;snprintf(status,sizeof(status),T("IRC %s: conectado"),c->label);}
+    if(strstr(line," 001 ")) {c->welcomed=1;connected=1;snprintf(status,sizeof(status),T("IRC %s: conectado"),c->label);}
     if (strstr(line, "NOTICE") && (strstr(line, "authentication failed") || strstr(line, "Login unsuccessful"))) {
         LWP_MutexLock(mtx);rejected=1;write_ready=0;outgoing[0]=0;LWP_MutexUnlock(mtx);
-        snprintf(status, sizeof(status), T("Twitch rechazo la autenticacion. Inicia sesion otra vez.")); run = 0; return 0;
+        snprintf(status, sizeof(status), T("Twitch rechazó la autenticación. Iniciá sesión otra vez.")); connected=0; run = 0; return 0;
     }
     /* Respect moderator deletion without retaining deleted content. */
     if (strstr(line, " CLEARCHAT ") || strstr(line, " CLEARMSG ")) {
@@ -96,7 +96,7 @@ static void *direct_thread(void *unused) {
  static const char *labels[]={"TCP 6667","TLS 6697","WSS 443","WS 80"};
  while(run) {
   irc_conn c={.fd=-1,.label=labels[mode]};
-  snprintf(status,sizeof(status),T("Conectando IRC %s..."),c.label);
+  connected=0;snprintf(status,sizeof(status),T("Conectando IRC %s..."),c.label);
   int ok=0;
   if(mode==0){c.fd=irc_connect();ok=c.fd>=0;}
   else {
@@ -130,7 +130,7 @@ static void *direct_thread(void *unused) {
      char text[351]="",command[440];static char etag[600];etag[0]=0;LWP_MutexLock(mtx);if(outgoing[0]){snprintf(text,sizeof(text),"%s",outgoing);snprintf(etag,sizeof(etag),"%s",outgoing_tag);outgoing[0]=0;outgoing_tag[0]=0;}LWP_MutexUnlock(mtx);
      if(text[0]){snprintf(command,sizeof(command),"PRIVMSG #%s :%s\r\n",login,text);
       /* Clear before I/O: an uncertain/disconnected send is NEVER replayed. */
-      if(!irc_send(&c,command)){push(T("Sistema"),T("Envio incierto: no se reintentara automaticamente"),0,1);alive=0;}
+      if(!irc_send(&c,command)){push(T("Sistema"),T("Envío incierto: no se reintentará automáticamente"),0,1);alive=0;}
       else {push_e(authnick,text,C_ACCENT,0,etag);snprintf(status,sizeof(status),T("Mensaje enviado a IRC (sujeto a moderacion)"));}
       memset(text,0,sizeof(text));memset(command,0,sizeof(command));
      }
@@ -140,7 +140,7 @@ static void *direct_thread(void *unused) {
     if(ticks_to_millisecs(now-ping)>30000){if(!irc_send(&c,"PING :wii\r\n"))break;ping=now;}
    }
    LWP_MutexLock(mtx);write_ready=0;int dropped=outgoing[0]!=0;outgoing[0]=0;LWP_MutexUnlock(mtx);
-   if(dropped)push(T("Sistema"),T("Chat desconectado: mensaje descartado; no se reenvia"),0,1);
+   if(dropped)push(T("Sistema"),T("Chat desconectado: mensaje descartado; no se reenvía"),0,1);
    if(c.fd>=0){guard_sock_del(c.fd);close(c.fd);}
    cn_close(net);
   }
@@ -150,7 +150,7 @@ static void *direct_thread(void *unused) {
  mode=1;
 #endif
   }else cycles=0;
-  snprintf(status,sizeof(status),T("Reconectando IRC: %s"),labels[mode]);
+  connected=0;snprintf(status,sizeof(status),T("Reconectando IRC: %s"),labels[mode]);
   int i,wait=cycles>=4?150:10;for(i=0;i<wait&&run;i++)usleep(100000);
  }
  cn_close(net);free(net);return NULL;

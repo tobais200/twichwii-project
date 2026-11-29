@@ -933,17 +933,108 @@ int tw_play_url(const kstream_t *s, char *url, int usz, char *refresh, int rsz, 
 
 int tw_vod_url(const tvod_t *v,char *url,int usz,char *err,int esz) {
     if(k_server[0]) {snprintf(url,usz,"%s/play/vod/%s.m3u8?mode=transcode",k_server,v->id);return 1;}
-    int i;for(i=0;v->id[i];i++)if(v->id[i]<'0'||v->id[i]>'9'){snprintf(err,esz,T("ID de VOD invalido"));return 0;}
-    if(!i){snprintf(err,esz,T("ID de VOD vacio"));return 0;}
+    int i;for(i=0;v->id[i];i++)if(v->id[i]<'0'||v->id[i]>'9'){snprintf(err,esz,T("ID de VOD inválido"));return 0;}
+    if(!i){snprintf(err,esz,T("ID de VOD vacío"));return 0;}
     char body[900];sh_resp_t r;
     snprintf(body,sizeof(body),"{\"query\":\"query PlaybackAccessToken($vodID:ID!,$isVod:Boolean!){videoPlaybackAccessToken(id:$vodID,params:{platform:\\\"web\\\",playerBackend:\\\"mediaplayer\\\",playerType:\\\"site\\\"}) @include(if:$isVod){value signature}}\",\"variables\":{\"vodID\":\"%s\",\"isVod\":true}}",v->id);
     const char *d=gql(body,&r,err,esz);if(!d){sh_resp_free(&r);return 0;}
     const char *t=jget(d,"videoPlaybackAccessToken");char tok[4096],sig[128];
     if(!t||jis_null(t)){snprintf(err,esz,T("VOD restringido, eliminado o solo para suscriptores."));sh_resp_free(&r);return 0;}
     jcopy(t,"value",tok,sizeof(tok));jcopy(t,"signature",sig,sizeof(sig));sh_resp_free(&r);
-    if(!tok[0]||!sig[0]||is_true(jpath(tok,"authorization.forbidden"))){snprintf(err,esz,T("Twitch no autoriza este VOD sin iniciar sesion/suscripcion."));return 0;}
+    if(!tok[0]||!sig[0]||is_true(jpath(tok,"authorization.forbidden"))){snprintf(err,esz,T("Twitch no autoriza este VOD sin iniciar sesión/suscripción."));return 0;}
     char *et=sh_urlencode(tok);
     int n=snprintf(url,usz,"https://usher.ttvnw.net/vod/%s.m3u8?nauthsig=%s&nauth=%s&allow_source=true&allow_audio_only=true&player=twitchweb&supported_codecs=h264",v->id,sig,et);
     free(et);memset(tok,0,sizeof(tok));
     if(n>=usz){snprintf(err,esz,T("URL VOD demasiado larga"));return 0;}return 1;
+}
+
+/* ------------------------------------------------------------------ clips (v1.2) */
+void tcliplist_clear(tcliplist_t *l) { free(l->v); l->v = NULL; l->n = l->cap = 0; }
+static tclip_t *tcliplist_add(tcliplist_t *l) {
+    if (l->n >= l->cap) {
+        int nc = l->cap ? l->cap * 2 : 16;
+        tclip_t *nv = realloc(l->v, nc * sizeof(tclip_t));
+        if (!nv) return NULL;
+        l->v = nv; l->cap = nc;
+    }
+    tclip_t *c = &l->v[l->n++]; memset(c, 0, sizeof(*c)); return c;
+}
+/* Miniatura chica publicada por el CDN: thumb-...-1920x1080.jpg -> -260x147.jpg (existe en twitch-video-assets).
+   Otras miniaturas de mas de 480 px de ancho no se piden (decodificar 1080p en la Wii es muy caro). */
+static void clip_thumb(const char *in, char *out, int sz) {
+    const char *dash = strrchr(in, '-'); int w = 0, h = 0;
+    out[0] = 0;
+    if (!in[0] || strncmp(in, "https://", 8)) return;
+    if (!dash || sscanf(dash, "-%dx%d.jpg", &w, &h) != 2) { snprintf(out, sz, "%s", in); return; }
+    if (strstr(in, "/twitch-video-assets/") && w > 260) { snprintf(out, sz, "%.*s-260x147.jpg", (int)(dash - in), in); return; }
+    if (w <= 480) snprintf(out, sz, "%s", in);
+}
+int tw_clips(const char *login_in, int period, tcliplist_t *out, char *err, int esz) {
+    static const char *const per[4] = { "LAST_DAY", "LAST_WEEK", "LAST_MONTH", "ALL_TIME" };
+    char login[48], body[700]; sh_resp_t r; const char *e;
+    tcliplist_clear(out);
+    snprintf(login, sizeof(login), "%s", login_in); lower(login);
+    if (!valid_login(login)) { snprintf(err, esz, T("Nombre de canal inv\xc3\xa1lido: \"%s\"."), login_in); return -1; }
+    if (period < 0 || period > 3) period = 2;
+    /* Una sola pagina de hasta 48: el cursor "after" de GQL exige un token de integridad. */
+    snprintf(body, sizeof(body),
+        "{\"query\":\"query($l:String!){user(login:$l){clips(first:48,criteria:{period:%s}){edges{node{slug title viewCount durationSeconds thumbnailURL createdAt curator{displayName} game{name}}}}}}\",\"variables\":{\"l\":\"%s\"}}",
+        per[period], login);
+    const char *d = NULL, *u = NULL, *arr = NULL; int tries;
+    for (tries = 0; tries < 2; tries++) {
+        /* GQL a veces responde "service timeout" con clips:null: se reintenta una vez */
+        d = gql(body, &r, err, esz);
+        if (!d) { sh_resp_free(&r); if (tries) return -1; continue; }
+        u = jget(d, "user");
+        if (!u || jis_null(u)) { snprintf(err, esz, T("No existe ese canal.")); sh_resp_free(&r); return -1; }
+        arr = jpath(u, "clips.edges");
+        if (arr && !jis_null(arr)) break;
+        sh_resp_free(&r);
+        if (tries) { snprintf(err, esz, "%s", T("Twitch no devolvi\xc3\xb3 los clips. Prob\xc3\xa1 de nuevo con 2.")); return -1; }
+    }
+    for (e = arr ? jarr_first(arr) : NULL; e; e = jarr_next(e)) {
+        const char *x = jget(e, "node"); char th[768];
+        if (!x || jis_null(x)) continue;
+        tclip_t *c = tcliplist_add(out); if (!c) break;
+        jcopy(x, "slug", c->slug, sizeof(c->slug));
+        jcopy(x, "title", c->title, sizeof(c->title));
+        jcopy(x, "createdAt", c->created, sizeof(c->created));
+        jcopy(x, "thumbnailURL", th, sizeof(th)); clip_thumb(th, c->thumb, sizeof(c->thumb));
+        c->views = (int)jnum(jget(x, "viewCount"));
+        c->duration = (int)jnum(jget(x, "durationSeconds"));
+        const char *cu = jget(x, "curator"); if (cu && !jis_null(cu)) jcopy(cu, "displayName", c->creator, sizeof(c->creator));
+        const char *g = jget(x, "game"); if (g && !jis_null(g)) jcopy(g, "name", c->cat, sizeof(c->cat));
+        if (!c->slug[0]) out->n--;
+    }
+    sh_resp_free(&r);
+    return out->n;
+}
+/* MP4 del clip (360p, o la calidad mas baja publicada) con su token de acceso, igual que la web. */
+int tw_clip_url(const tclip_t *c, char *url, int usz, char *err, int esz) {
+    char body[700], tok[2048], sig[128], src[1024] = "", q[16]; sh_resp_t r; const char *e; int best = 0, i;
+    for (i = 0; c->slug[i]; i++) if (!isalnum((unsigned char)c->slug[i]) && c->slug[i] != '-' && c->slug[i] != '_') { snprintf(err, esz, T("Clip no disponible.")); return 0; }
+    if (!i) { snprintf(err, esz, T("Clip no disponible.")); return 0; }
+    snprintf(body, sizeof(body),
+        "{\"query\":\"query($s:ID!){clip(slug:$s){playbackAccessToken(params:{platform:\\\"web\\\",playerBackend:\\\"mediaplayer\\\",playerType:\\\"site\\\"}){value signature} videoQualities{quality sourceURL}}}\",\"variables\":{\"s\":\"%s\"}}", c->slug);
+    const char *d = gql(body, &r, err, esz);
+    if (!d) { sh_resp_free(&r); return 0; }
+    const char *cl = jget(d, "clip");
+    if (!cl || jis_null(cl)) { snprintf(err, esz, T("Clip no disponible.")); sh_resp_free(&r); return 0; }
+    const char *t = jget(cl, "playbackAccessToken");
+    tok[0] = sig[0] = 0;
+    if (t && !jis_null(t)) { jcopy(t, "value", tok, sizeof(tok)); jcopy(t, "signature", sig, sizeof(sig)); }
+    const char *vq = jget(cl, "videoQualities");
+    for (e = vq ? jarr_first(vq) : NULL; e; e = jarr_next(e)) {
+        int h; jcopy(e, "quality", q, sizeof(q)); h = atoi(q);
+        if (h <= 0 || h > 360) continue;                     /* la Wii decodifica hasta 360p */
+        if (h > best) { best = h; jcopy(e, "sourceURL", src, sizeof(src)); }
+    }
+    sh_resp_free(&r);
+    if (!src[0] || strncmp(src, "https://", 8)) { snprintf(err, esz, T("Este clip no tiene una versión de 360p o menos.")); return 0; }
+    if (!tok[0] || !sig[0] || is_true(jpath(tok, "authorization.forbidden"))) { snprintf(err, esz, T("Twitch no autoriza este clip.")); return 0; }
+    char *et = sh_urlencode(tok);
+    int n = snprintf(url, usz, "%s%ssig=%s&token=%s", src, strchr(src, '?') ? "&" : "?", sig, et ? et : "");
+    free(et); memset(tok, 0, sizeof(tok));
+    if (n >= usz) { snprintf(err, esz, T("Clip no disponible.")); return 0; }
+    return 1;
 }

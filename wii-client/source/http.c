@@ -67,7 +67,7 @@ int sh_request(const char *method, const char *url, const char *const *headers,
     r->cap = SH_MAX_RESP;
     r->data = malloc(1);
     if (r->data) r->data[0] = 0;
-    if (!sh_net_ready()) { r->res = CURLE_COULDNT_CONNECT; snprintf(r->err, sizeof(r->err), T("La red no esta disponible.")); return r->res; }
+    if (!sh_net_ready()) { r->res = CURLE_COULDNT_CONNECT; snprintf(r->err, sizeof(r->err), T("La red no está disponible.")); return r->res; }
 
     curl = curl_easy_init();
     if (!curl) { r->res = CURLE_FAILED_INIT; snprintf(r->err, sizeof(r->err), T("No se pudo iniciar libcurl.")); return r->res; }
@@ -118,7 +118,7 @@ void sh_error_text(const sh_resp_t *r, char *out, int outsz) {
     if (r->res != CURLE_OK) {
         snprintf(out, outsz, T("Error de red: %s%s"), r->err,
                  (r->res == CURLE_PEER_FAILED_VERIFICATION || r->res == CURLE_SSL_CONNECT_ERROR)
-                 ? T("\nSi es de certificado, revisa la fecha y hora de la Wii.") : "");
+                 ? T("\nSi es de certificado, revisá la fecha y hora de la Wii.") : "");
         return;
     }
     char msg[300] = "";
