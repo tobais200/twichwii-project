@@ -1,4 +1,4 @@
-# twichwii-project
+# TwitchWii
 Unofficial Twitch client for the Nintendo Wii (homebrew). Browse live streams, categories and channels, watch live streams and recent VODs, play a channel's most popular clips, and use live chat (read anonymously, or write when signed in) directly from the Wii with a Twitch-style interface. Active channel polls appear at the top of the live chat (read-only); you pick an option with the D-Pad and open a QR code with A to vote on twitch.tv from your phone — the Wii does not vote. Installs as a Wii Menu channel (WAD) or a Homebrew Channel app.
 
 ## What's new in v1.2
