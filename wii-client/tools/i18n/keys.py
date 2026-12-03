@@ -9,7 +9,7 @@ def keys():
         fn=os.path.basename(f)
         if fn.startswith('i18n'): continue
         txt=open(f,encoding='utf8',errors='surrogateescape').read()
-        for m in re.finditer(r'\bT\(((?:\s*"(?:[^"\\\n]|\\.)*")+)\s*\)',txt):
+        for m in re.finditer(r'\b(?:T|N_)\(((?:\s*"(?:[^"\\\n]|\\.)*")+)\s*\)',txt):
             parts=re.findall(r'"((?:[^"\\\n]|\\.)*)"',m.group(1))
             ks.setdefault(dec(''.join(parts)),fn)
         if fn=='main.c':

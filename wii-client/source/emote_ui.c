@@ -29,8 +29,14 @@ static u32 anim_last_tick;
 static unsigned anim_rows, anim_ticks;
 void thumbs_anim_gc(void);
 static u32 ms_now(void) { return (u32)ticks_to_millisecs(gettime()); }
+/* v1.3: con el video descartando cuadros (CPU al limite) los emotes animados se quedan en su
+ * primer cuadro: la conversion RGB565->canvas y el recompuesto de sus filas le sacaban tiempo
+ * al hilo principal (gfx_composite) y, por la cache, al decodificador. */
+static int anim_frozen;
+void chat_anim_freeze(int on) { anim_frozen = on ? 1 : 0; }
+int chat_anim_frozen(void) { return anim_frozen; }
 static int anim_frame(const kanim_t *a, u32 t) {
-    if (a->total <= 0) return 0;
+    if (a->total <= 0 || anim_frozen) return 0;
     u32 r = t % (u32)a->total;
     for (int i = 0; i < a->n; i++) { if (r < a->dly[i]) return i; r -= a->dly[i]; }
     return a->n - 1;
@@ -70,7 +76,7 @@ int chat_anim_tick(void) {
      * maximo ANIM_PER_TICK por tick (en ronda), para que la conversion de la UI no le robe
      * tiempo al video (soak 30+ animados visibles a 360p bajaban el video). */
     static int rr;
-    if (!nvis || t - anim_last_tick < (nvis > ANIM_PER_TICK ? 120u : 80u)) return 0;
+    if (!nvis || t - anim_last_tick < (anim_frozen ? 250u : nvis > ANIM_PER_TICK ? 120u : 80u)) return 0;
     anim_last_tick = t;
     int done = 0;
     if (rr >= nvis) rr = 0;

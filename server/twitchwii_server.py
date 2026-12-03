@@ -38,7 +38,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.0.0"
+VERSION = "1.3.0"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/130.0 Safari/537.36")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -601,9 +601,37 @@ def parse_master(text, base):
             b = re.search(r"BANDWIDTH=(\d+)", pend)
             fr = re.search(r"FRAME-RATE=([\d.]+)", pend)
             out.append((int(m.group(2)) if m else 0, int(b.group(1)) if b else 0, urllib.parse.urljoin(base, line),
-                        float(fr.group(1)) if fr else 30.0))
+                        float(fr.group(1)) if fr else 30.0, int(m.group(1)) if m else 0))
             pend = None
     return out
+
+
+HIGH_FPS_PENALTY = 150   # v1.3: un 60 fps "pesa" como 150 lineas menos (360p60 < 270p30, pero > 160p30)
+
+
+def variant_rank(v):
+    """v = (alto, bw, url, fps, ancho). Mayor es mejor dentro del limite de alto.
+    La Wii decodifica H.264 por software: 60 fps es el doble de trabajo que 30 fps. A igual alto
+    siempre gana el de <= 30 fps, y un 60 fps pierde contra cualquier 30 fps de >= 240p; la
+    reserva de 160p no le gana (para eso esta la bajada automatica)."""
+    return (v[0] - (HIGH_FPS_PENALTY if v[3] > 31 else 0), v[0], -v[3], -v[1])
+
+
+def choose_variant(vs, max_h):
+    ok = [v for v in vs if v[0] <= max_h]
+    if ok:
+        return max(ok, key=variant_rank)
+    if vs:
+        return min(vs, key=lambda x: (x[0], x[3]))
+    return None
+
+
+def fallback_variant(vs, best):
+    """la variante mas liviana (para la bajada automatica de la Wii), solo si es mas chica que best"""
+    lower = [v for v in vs if 0 < v[0] < best[0]]
+    if not lower:
+        return None
+    return min(lower, key=lambda x: (x[0], x[3] > 31, x[1]))
 
 
 def pick_variant(key, max_h=360, force=False):
@@ -628,16 +656,32 @@ def pick_variant(key, max_h=360, force=False):
     if st != 200:
         return None, "lista maestra HTTP %s" % st
     vs = [v for v in parse_master(body.decode("utf-8", "replace"), master) if v[0]]
-    ok = [v for v in vs if v[0] <= max_h]
-    if ok:
-        best = max(ok, key=lambda x: (x[0], -x[3]))      # mayor alto; a igual alto, 30 fps antes que 60
-    elif vs:
-        best = min(vs, key=lambda x: x[0])
-    else:
+    best = choose_variant(vs, max_h)      # mayor alto; 30 fps antes que 60 (ver variant_rank)
+    if not best:
         return None, "sin variantes de video"
     info = "%dp%d %d kbps" % (best[0], int(best[3]), best[1] // 1000)
-    VARIANT_CACHE[(key, max_h)] = (now + 300, best[2], info, master)
+    VARIANT_CACHE[(key, max_h)] = (now + 300, best[2], info, master, vs, best)
     return best[2], info
+
+
+def variants_for(key, max_h):
+    """(elegida, reserva) como tuplas de parse_master, del cache que dejo pick_variant"""
+    hit = VARIANT_CACHE.get((key, max_h))
+    if not hit or len(hit) < 6:
+        return None, None
+    return hit[5], fallback_variant(hit[4], hit[5])
+
+
+def proxy_master(key, host, best, fb):
+    """v1.3: lista maestra chica para la Wii en modo proxy: la variante elegida (<= 360p, 30 fps
+    si hay) y la de 160p como reserva, ambas como listas de medios reescritas por este servidor.
+    Asi el reproductor de la Wii llena su fallback_url y puede bajar solo a 160p."""
+    out = ["#EXTM3U", "#EXT-X-INDEPENDENT-SEGMENTS"]
+    for v in [best] + ([fb] if fb else []):
+        w = v[4] or (v[0] * 16 // 9) & ~1
+        out.append("#EXT-X-STREAM-INF:BANDWIDTH=%d,RESOLUTION=%dx%d,FRAME-RATE=%.3f" % (v[1] or 1, w, v[0], v[3]))
+        out.append("http://%s/play/%s.m3u8?mode=proxy&max_h=%d" % (host, key, v[0]))
+    return "\n".join(out) + "\n"
 
 
 def master_for(key):
@@ -731,7 +775,7 @@ class Transcoder:
                 amap = "0:a:0?"
             cmd = [FFMPEG, "-hide_banner", "-loglevel", "warning"] + inp + [
                 "-map", "0:v:0", "-map", amap,
-                "-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-profile:v", "main",
+                "-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-profile:v", "baseline", "-level", "3.0", "-bf", "0",
                 "-pix_fmt", "yuv420p", "-vf", "scale=-2:%d" % height, "-r", "25", "-g", "50",
                 "-b:v", "%dk" % vbit, "-maxrate", "%dk" % int(vbit * 1.2), "-bufsize", "%dk" % (vbit * 2),
                 "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-ar", "48000",
@@ -975,6 +1019,7 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/api/health", "/health", "/wii/health"):
             return self._json({
                 "ok": True, "name": "TwitchWii companion", "version": VERSION, "mock_forced": ARGS.mock,
+                "features": ["proxy_variants", "fps30", "baseline_transcode"],
                 "ffmpeg": bool(FFMPEG), "pillow": Image is not None, "helix": bool(HELIX_API), "oauth": bool(ARGS.oauth),
                 "upstream": UP.stats, "transcodes": TRANS.status() if TRANS else {}, "chat": CHAT.status(),
                 "time": int(time.time()),
@@ -1123,6 +1168,12 @@ class Handler(BaseHTTPRequestHandler):
         if mode == "direct":
             target = master_for(key) if q.get("master") == "1" else src
             return self._send(302, b"", "text/plain", {"Location": target or src})
+        if q.get("variants") == "1" and not vod:
+            # v1.3: la Wii pide una maestra (elegida + 160p) para poder bajar sola de calidad
+            best, fb = variants_for(key, max_h)
+            if best:
+                return self._send(200, proxy_master(key, self._host(), best, fb), "application/vnd.apple.mpegurl",
+                                  {"X-TwitchWii-Variant": info, "Cache-Control": "no-cache"})
         st, body = UP.get(src)
         if st in (401, 403, 404):
             src, info = pick_variant(key, max_h=max_h, force=True)

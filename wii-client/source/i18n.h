@@ -13,6 +13,7 @@ enum { LANG_EN = 0, LANG_ES, LANG_FR, LANG_DE, LANG_IT, LANG_NL, LANG_PT, LANG_J
 extern int ui_lang;                          /* current interface language (LANG_*) */
 const char *tr(const char *es);              /* translate a source (Spanish) string */
 #define T(s) tr(s)
+#define N_(s) s                              /* marks a source string for the table; translated later with T() */
 const char *lang_native_name(int lang);      /* "English", "Espa\xc3\xb1ol", ... in its own language */
 const char *lang_code(int lang);             /* "en", "es", "fr", ... (value saved on SD/USB) */
 int  lang_from_code(const char *code);       /* -1 if unknown */

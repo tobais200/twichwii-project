@@ -19,6 +19,10 @@
 
 static lwp_t th = LWP_THREAD_NULL;
 static volatile int run = 0, done = 1;
+/* v1.3: con el chat oculto (pantalla completa) el hilo queda en pausa sin cerrar la conexion:
+   antes + llamaba poll_stop() (hasta 1,5 s de espera en el hilo principal = tiron) y al volver
+   poll_start() rehacia el handshake TLS. */
+static volatile int paused = 0, wake = 0;
 static mutex_t mtx; static int mtx_ok = 0;
 static tpoll_t cur; static u64 cur_t = 0; static volatile int gen = 0;
 static char login[48];
@@ -76,6 +80,9 @@ static void *body(void *a) {
     curl_easy_setopt(c, CURLOPT_BUFFERSIZE, 16L * 1024);
     int fails = 0;
     while (run) {
+        while (run && paused) usleep(100000);
+        if (!run) break;
+        wake = 0;
         pbuf_t b = { NULL, 0 }; long code = 0;
         curl_easy_setopt(c, CURLOPT_WRITEDATA, &b);
         CURLcode r = curl_easy_perform(c);
@@ -85,7 +92,7 @@ static void *body(void *a) {
         free(b.d);
         int wait = cur.active ? 5000 : 15000, k;
         if (fails >= 3) wait = 30000;
-        for (k = 0; k < wait / 100 && run; k++) usleep(100000);
+        for (k = 0; k < wait / 100 && run && !paused && !wake; k++) usleep(100000);
     }
     curl_slist_free_all(h);
     curl_easy_cleanup(c);
@@ -116,7 +123,7 @@ void poll_start(const char *l) {
     if (!i) return;
     snprintf(login, sizeof(login), "%.*s", i, l);
     memset(&cur, 0, sizeof(cur));
-    run = 1; done = 0;
+    run = 1; done = 0; paused = 0; wake = 0;
     if (LWP_CreateThread(&th, body, NULL, NULL, 64 * 1024, 30) < 0) { run = 0; done = 1; th = LWP_THREAD_NULL; }
 }
 int poll_get(tpoll_t *p) {
@@ -139,3 +146,11 @@ int poll_get(tpoll_t *p) {
     return p->active;
 }
 int poll_gen(void) { return gen; }
+int poll_running(void) { return th != LWP_THREAD_NULL; }
+/* v1.3: no bloquea nunca. Al reanudar pide la encuesta enseguida (wake). */
+void poll_pause(int p) {
+    if (p == paused) return;
+    paused = p ? 1 : 0;
+    if (!paused) wake = 1;
+    dlog("encuesta: %s", paused ? "en pausa (chat oculto)" : "reanudada");
+}

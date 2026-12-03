@@ -1423,6 +1423,25 @@ static int fs_osd_was = -1, fs_layout_was = -1, fs_chat_gen = -1;
 static u64 fs_last_osd = 0, fs_last_full = 0;
 static double fs_last_pts = -1;
 static const tv_pic_t *fs_last_pic = NULL;
+/* v1.3: si el video sufre (muchos descartes o pocos cuadros por segundo) los emotes animados del
+   chat se congelan en su primer cuadro; vuelven a moverse tras 6 s tranquilos. Ventanas de 2 s. */
+static void anim_strain_update(void) {
+    static u64 t0 = 0, calm_t = 0; static int d0 = 0, f0 = 0;
+    u64 now = gettime();
+    int d = tp_dropped(), f = tp_frames();
+    if (!t0 || d < d0 || f < f0) { t0 = now; d0 = d; f0 = f; return; }   /* primera vez o tp_stop reinicio los contadores */
+    if (ticks_to_millisecs(now - t0) < 2000) return;
+    int dd = d - d0, ff = f - f0; double fps = tp_fps();
+    int playing = tp_state() == TP_PLAYING && tp_has_video();
+    int strained = playing && ((dd >= 6 && dd * 100 > ff * 15) || (ff > 0 && fps > 0.5 && fps < 12.0));
+    t0 = now; d0 = d; f0 = f;
+    if (strained) {
+        calm_t = now;
+        if (!chat_anim_frozen()) { chat_anim_freeze(1); dlog("chat: emotes animados en pausa (video: %d descartes / %d cuadros en 2 s, %.1f fps)", dd, ff, fps); }
+    } else if (chat_anim_frozen() && (!playing || ticks_to_millisecs(now - calm_t) >= 6000)) {
+        chat_anim_freeze(0); dlog("chat: emotes animados otra vez");
+    }
+}
 static int watch_frame(int input) {
     const tv_pic_t *pic = curpic;
     int wide = gfx_widescreen();
@@ -1451,6 +1470,7 @@ static int watch_frame(int input) {
             fs_chat_gen = g; fs_last_osd = now;
         }
         /* emotes animados: sólo sus filas, sin redibujar el panel (<=12,5 cuadros/s) */
+        anim_strain_update();   /* v1.3 */
         int anim = !ui_dirty && chat_anim_tick() > 0;
         int newpic = has && (pic != fs_last_pic || pic->pts != fs_last_pts);
         if (!newpic && !ui_dirty && !anim) return 0;
@@ -1987,7 +2007,9 @@ int main(int argc, char **argv) {
                 if (watch_details && !watch_chat_started) {
                     watch_chat_started = 1; chat_start(pinfo.slug);
                 }
-                if (watch_details) poll_start(pinfo.slug); else poll_stop();
+                /* v1.3: pausa/reanuda (no bloquea); antes poll_stop() podia trabar el + hasta 1,5 s */
+                if (watch_details) { if (poll_running()) poll_pause(0); else poll_start(pinfo.slug); }
+                else poll_pause(1);
             }
             guard_where("watch: tp_picture");
             curpic = tp_picture();

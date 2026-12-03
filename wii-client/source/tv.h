@@ -18,7 +18,7 @@
 
 #include "clock_sync.h"
 
-#define TV_VERSION "1.2"
+#define TV_VERSION "1.3"
 #define TV_UA          "Mozilla/5.0 (Nintendo Wii; U; ; 3642; es) AppleWebKit/535.19 (KHTML, like Gecko) TwitchWii/" TV_VERSION
 #define TV_CFG_DIR     "sd:/apps/TwitchWii/"
 #define TV_APP_NAME    "TwitchWii"
@@ -212,6 +212,8 @@ void poll_start(const char *login);
 void poll_stop(void);
 int  poll_get(tpoll_t *p);   /* 1 si hay una encuesta activa (remain_ms ya descontado) */
 int  poll_gen(void);
+int  poll_running(void);
+void poll_pause(int p);       /* v1.3: 1 = chat oculto (sin consultas, sin cerrar la conexion); 0 = reanudar ya */
 
 /* ---- chat.c: chat de solo lectura (via companion), hilo propio ---- */
 /* ne emotes de Twitch en text[eat[i]..+elen[i]], id en eid (tag IRC "emotes"). */
@@ -240,6 +242,8 @@ void chat_anim_reset(void);
 int  chat_anim_tick(void);                 /* avanza los emotes animados visibles; filas reescritas */
 int  chat_anim_count(void);
 void chat_anim_stats(unsigned *rows, unsigned *ticks);
+void chat_anim_freeze(int on);             /* v1.3: 1 = emotes animados quietos en su primer cuadro (video sufriendo) */
+int  chat_anim_frozen(void);
 void chat_test_soak(int k);
 /* selector de emotes del teclado del chat (emote_ui.c) */
 typedef struct { char name[40]; char id[48]; unsigned char group, locked; char note[24]; } emo_item_t;
