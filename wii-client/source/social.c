@@ -77,7 +77,7 @@ const char*social_label(const char*slug){
 #ifndef SOCIAL_HOST_TEST
 static void qr(const char*url){uint8_t q[qrcodegen_BUFFER_LEN_FOR_VERSION(12)],temp[sizeof(q)];if(!qrcodegen_encodeText(url,temp,q,qrcodegen_Ecc_LOW,1,12,qrcodegen_Mask_AUTO,true))return;int n=qrcodegen_getSize(q),s=210/(n+8),x=46+OX+(210-(n+8)*s)/2,y=112;gfx_rect(x,y,(n+8)*s,(n+8)*s,0xffffff);for(int j=0;j<n;j++)for(int i=0;i<n;i++)if(qrcodegen_getModule(q,i,j))gfx_rect(x+(i+4)*s,y+(j+4)*s,s,s,0);}
 static void wrap(int x,int y,const char*t,int w,u32 color){char**ln;int n=ui_wrap(&font_body,t,w,&ln);for(int i=0;i<n;i++){gfx_text(&font_body,x,y+i*20,ln[i],color);free(ln[i]);}free(ln);}
-void social_screen(const char*slug,int sub){char url[160];if(!social_url(slug,sub,url,sizeof(url))){ui_toast(T("Canal inválido: no se abre ninguna URL"));return;}thumbs_pause(1);ui_set_backdrop(NULL);
+void social_screen(const char*slug,int sub){char url[160];if(!social_url(slug,sub,url,sizeof(url))){ui_toast(T("Canal inválido: no se abre ninguna URL"));return;}thumbs_pause(1);ui_set_backdrop(NULL);ui_overlay_enter();
 #ifdef SOCIAL_MOCK
  social_test_stage=sub?3:2;
 #endif
@@ -102,12 +102,12 @@ void social_screen(const char*slug,int sub){char url[160];if(!social_url(slug,su
 #ifdef SOCIAL_TWITCH
  if(!sub)social_refresh(slug);
 #endif
-}
+ui_overlay_leave();}
 
 void social_poll_vote(const char*slug,const char*choice){
  char url[160],msg[240];
  if(!social_url(slug,0,url,sizeof(url))){ui_toast(T("Canal inválido: no se abre ninguna URL"));return;}
- thumbs_pause(1);ui_set_backdrop(NULL);in_flush();
+ thumbs_pause(1);ui_set_backdrop(NULL);in_flush();ui_overlay_enter();
  snprintf(msg,sizeof(msg),T("Escane\xc3\xa1 para votar %s desde el celu"),choice&&choice[0]?choice:"");
  while(SYS_MainLoop()){
   u32 d=in_poll();ui_begin(d);
@@ -124,7 +124,7 @@ void social_poll_vote(const char*slug,const char*choice){
   ui_present();if(back)break;
  }
  in_flush();
-}
+ui_overlay_leave();}
 
 int social_home(char*out,size_t cap){if(!out||!cap)return 0;out[0]=0;thumbs_pause(1);ui_set_backdrop(NULL);
 #ifdef SOCIAL_MOCK

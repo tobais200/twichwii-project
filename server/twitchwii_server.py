@@ -20,6 +20,9 @@ Solo biblioteca estandar de Python 3.8+. Opcionales: Pillow (imagenes), ffmpeg
 Uso:  python3 twitchwii_server.py [--host 0.0.0.0] [--port 8788] [--mock] [--lang es]
 """
 import argparse
+import sys
+import atexit
+import signal
 import collections
 import io
 import json
@@ -969,8 +972,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Headers", "*")
-        self.send_header("Cache-Control", "no-store")
-        for k, v in (extra or {}).items():
+        extra = dict(extra or {})
+        if "Cache-Control" not in extra:
+            extra["Cache-Control"] = "no-store"
+        for k, v in extra.items():
             self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD":
@@ -1237,6 +1242,13 @@ def lan_ips():
     return sorted(ips) or ["127.0.0.1"]
 
 
+def stop_transcodes():
+    """Cierra los ffmpeg hijos (Ctrl+C, SIGTERM o salida normal). Idempotente."""
+    if TRANS:
+        for s in list(TRANS.jobs):
+            TRANS._kill(s)
+
+
 def main():
     global ARGS, TRANS, HELIX_API
     ap = argparse.ArgumentParser(description="TwitchWii companion server (no oficial)")
@@ -1267,14 +1279,17 @@ def main():
     log("  ffmpeg: %s | Pillow: %s | Helix: %s | OAuth: %s | mock: %s" % (
         FFMPEG or "NO (sin transcodificacion ni VODs)", "si" if Image else "NO (sin miniaturas)",
         "si" if HELIX_API else "no", "si" if ARGS.oauth else "no", ARGS.mock))
+    atexit.register(stop_transcodes)
+    try:
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    except Exception:
+        pass
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        if TRANS:
-            for s in list(TRANS.jobs):
-                TRANS._kill(s)
+        stop_transcodes()
 
 
 if __name__ == "__main__":

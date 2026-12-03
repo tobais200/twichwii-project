@@ -1426,13 +1426,22 @@ static const tv_pic_t *fs_last_pic = NULL;
 /* v1.3: si el video sufre (muchos descartes o pocos cuadros por segundo) los emotes animados del
    chat se congelan en su primer cuadro; vuelven a moverse tras 6 s tranquilos. Ventanas de 2 s. */
 static void anim_strain_update(void) {
-    static u64 t0 = 0, calm_t = 0; static int d0 = 0, f0 = 0;
+    static u64 t0 = 0, calm_t = 0, play_since = 0; static int d0 = 0, f0 = 0, was_play = 0;
     u64 now = gettime();
     int d = tp_dropped(), f = tp_frames();
-    if (!t0 || d < d0 || f < f0) { t0 = now; d0 = d; f0 = f; return; }   /* primera vez o tp_stop reinicio los contadores */
+    int playing = tp_state() == TP_PLAYING && tp_has_video();
+    if (playing && !was_play) play_since = now;   /* acaba de entrar en TP_PLAYING (o volvio de un buffer) */
+    was_play = playing;
+    int warming = playing && play_since && ticks_to_millisecs(now - play_since) < 3000;
+    int overlay = ui_overlay_open();
+    /* primera vez, reinicio de contadores, overlay (QR, etc.) o ventana vieja (volvimos del overlay) */
+    if (overlay || warming || !playing || !t0 || d < d0 || f < f0 || ticks_to_millisecs(now - t0) > 4000) {
+        t0 = now; d0 = d; f0 = f;
+        if (warming && chat_anim_frozen()) chat_anim_freeze(0);
+        return;
+    }
     if (ticks_to_millisecs(now - t0) < 2000) return;
     int dd = d - d0, ff = f - f0; double fps = tp_fps();
-    int playing = tp_state() == TP_PLAYING && tp_has_video();
     int strained = playing && ((dd >= 6 && dd * 100 > ff * 15) || (ff > 0 && fps > 0.5 && fps < 12.0));
     t0 = now; d0 = d; f0 = f;
     if (strained) {

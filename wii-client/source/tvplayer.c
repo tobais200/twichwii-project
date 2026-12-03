@@ -1001,7 +1001,7 @@ static void *vid_thread_body(void *arg) {
         if (lag > 30 || lag < -30) lag = 0;      /* discontinuidad: no descartar */
         /* v1.3: sin filtro de desbloqueo tambien en 360p/270p (antes solo > 640x368): es ~20-30% del
            tiempo de decodificacion H.264 por software; a esta resolucion apenas se nota. 160p lo conserva. */
-        if (vc->height >= 240 || vc->width * vc->height > 640 * 368) vc->skip_loop_filter = AVDISCARD_ALL;
+        vc->skip_loop_filter = (vc->height >= 240 || vc->width * vc->height > 640 * 368) ? AVDISCARD_ALL : AVDISCARD_DEFAULT;
         if (lag > 1.2 && !key) { av_packet_free(&pk); ndropped++; continue; }
         vc->skip_frame = lag > 0.3 ? AVDISCARD_NONREF : AVDISCARD_DEFAULT;
         u64 td0 = gettime();

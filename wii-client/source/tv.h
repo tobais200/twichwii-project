@@ -86,6 +86,9 @@ void ui_toast(const char *msg);
 void qr_draw(const char *url);          /* mismo renderer que el login QR */
 void ui_draw_toast(int ybottom);
 int  ui_toast_visible(void);
+void ui_overlay_enter(void);  /* pantalla modal (QR, login, voto): el video sigue atras */
+void ui_overlay_leave(void);
+int  ui_overlay_open(void);
 void ui_logo(int x, int y, int s);
 void ui_busy_tick(void);
 /* intro.c: pantalla de arranque + musica */

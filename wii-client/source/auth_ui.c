@@ -10,7 +10,7 @@
 #define OX ((SCR_W-640)/2)
 static void wrap(int x,int y,const char*s,int w,u32 color){char**lines;int n=ui_wrap(&font_body,s,w,&lines);for(int i=0;i<n;i++){gfx_text(&font_body,x,y+i*20,lines[i],color);free(lines[i]);}free(lines);}
 void qr_draw(const char*url){uint8_t qr[qrcodegen_BUFFER_LEN_FOR_VERSION(20)],tmp[sizeof(qr)];if(!url[0]||!qrcodegen_encodeText(url,tmp,qr,qrcodegen_Ecc_LOW,1,20,qrcodegen_Mask_AUTO,true))return;int n=qrcodegen_getSize(qr),scale=220/(n+8),x=42+OX+(220-(n+8)*scale)/2,y=100;gfx_rect(x,y,(n+8)*scale,(n+8)*scale,0xffffff);for(int j=0;j<n;j++)for(int i=0;i<n;i++)if(qrcodegen_getModule(qr,i,j))gfx_rect(x+(i+4)*scale,y+(j+4)*scale,scale,scale,0);}
-void auth_screen(void){thumbs_pause(1);ui_set_backdrop(NULL);
+void auth_screen(void){thumbs_pause(1);ui_set_backdrop(NULL);ui_overlay_enter();
  if(auth_due())auth_ensure();
  if(auth_configured()&&!auth_ready()&&!auth_has_session()&&!auth_url()[0]){gfx_clear(C_BG);ui_panel(20+OX,20,600,440,T("Iniciar sesión"));ui_spinner(120,200,24);gfx_text_c(&font_bold,SCR_W/2,260,T("Preparando QR de autorización..."),C_TEXT);ui_present();auth_begin();}
  while(SYS_MainLoop()){u32 d=in_poll();ui_begin(d);if(d&(WPAD_BUTTON_B|WPAD_BUTTON_HOME))break;auth_poll();
@@ -47,7 +47,7 @@ void auth_screen(void){thumbs_pause(1);ui_set_backdrop(NULL);
  if(auth_has_session()&&ui_button(42+OX,420,270,30,T("Renovar sesión"),IC_NEXT,BS_NORMAL,0))auth_refresh_now();
  int back=ui_button(436+OX,416,162,30,T("Volver"),IC_BACK,BS_NORMAL,0);ui_present();if(back)break;
  }
-}
+ui_overlay_leave();}
 /* ---- selector de emotes del teclado del chat ----
  * Con sesion: Helix chat/emotes/global + chat/emotes?broadcaster_id (sin permisos nuevos;
  * los T("solo suscriptores") del canal se marcan con candado porque sin user:read:emotes no se
@@ -133,6 +133,7 @@ void auth_test_own_echo(const char*channel,const char*text){
 #endif
 void auth_compose(const char *channel,unsigned long broadcaster){
  if(!auth_ready()){ui_toast(T("Primero iniciá sesión en Ajustes"));return;}
+ ui_overlay_enter();
  char text[351]="",hint[192];snprintf(hint,sizeof(hint),T("Cuenta: %s / #%s. Enviar publica el mensaje. Máx. 350 bytes."),auth_login(),channel);
 #ifdef AUTH_MOCK
  auth_test_stage=4;
@@ -143,8 +144,8 @@ void auth_compose(const char *channel,unsigned long broadcaster){
 #ifdef AUTH_MOCK
  auth_test_stage=5;
 #endif
- if(!ok)return;{size_t n=strlen(text);while(n&&text[n-1]==' ')text[--n]=0;}   /* sin el espacio final del selector */
- if(!auth_message_valid(text)){ui_toast(T("Mensaje vacío, muy largo o con caracteres de control. No enviado."));return;}
+ if(!ok){ui_overlay_leave();return;}{size_t n=strlen(text);while(n&&text[n-1]==' ')text[--n]=0;}   /* sin el espacio final del selector */
+ if(!auth_message_valid(text)){ui_toast(T("Mensaje vacío, muy largo o con caracteres de control. No enviado."));ui_overlay_leave();return;}
 #ifdef WII_TWITCH_AUTH
  static char etag[600];if(!tw_n||strcmp(tw_chan,kb_chan_tw))tw_load(kb_chan_tw);kb_emote_tag(text,etag,sizeof(etag));
  if(!chat_send_text_e(text,etag))ui_toast(T("No enviado: chat conectando, ocupado o límite de frecuencia."));else ui_toast(T("En cola IRC. Un aviso del servidor puede rechazarlo."));
@@ -152,4 +153,5 @@ void auth_compose(const char *channel,unsigned long broadcaster){
  if(auth_kick_send(broadcaster,text)){chat_local_echo(auth_login(),text);ui_toast(T("Twitch acepto el mensaje"));}else ui_toast(auth_status());
 #endif
  memset(text,0,sizeof(text));
+ ui_overlay_leave();
 }

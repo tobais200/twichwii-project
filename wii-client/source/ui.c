@@ -25,6 +25,10 @@ static lwp_t ui_owner = LWP_THREAD_NULL;
 static int backdrop_suspended = 0;
 void ui_backdrop_suspend(int on) { backdrop_suspended = on != 0; }
 static int busy_on = 0;
+static int overlay_depth = 0;
+void ui_overlay_enter(void) { overlay_depth++; }
+void ui_overlay_leave(void) { if (overlay_depth > 0) overlay_depth--; }
+int  ui_overlay_open(void) { return overlay_depth > 0; }
 static char busy_title[80], busy_msg[220];
 static u64 busy_last = 0;
 static int anim = 0;
