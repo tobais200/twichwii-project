@@ -89,6 +89,7 @@ int  ui_toast_visible(void);
 void ui_overlay_enter(void);  /* pantalla modal (QR, login, voto): el video sigue atras */
 void ui_overlay_leave(void);
 int  ui_overlay_open(void);
+int  ui_overlay_recent(int ms);  /* 1 si un overlay se cerro hace menos de ms */
 void ui_logo(int x, int y, int s);
 void ui_busy_tick(void);
 /* intro.c: pantalla de arranque + musica */

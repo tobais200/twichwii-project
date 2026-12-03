@@ -1433,7 +1433,7 @@ static void anim_strain_update(void) {
     if (playing && !was_play) play_since = now;   /* acaba de entrar en TP_PLAYING (o volvio de un buffer) */
     was_play = playing;
     int warming = playing && play_since && ticks_to_millisecs(now - play_since) < 3000;
-    int overlay = ui_overlay_open();
+    int overlay = ui_overlay_open() || ui_overlay_recent(3000);   /* + 3 s de gracia: los descartes al volver de un QR no cuentan */
     /* primera vez, reinicio de contadores, overlay (QR, etc.) o ventana vieja (volvimos del overlay) */
     if (overlay || warming || !playing || !t0 || d < d0 || f < f0 || ticks_to_millisecs(now - t0) > 4000) {
         t0 = now; d0 = d; f0 = f;

@@ -27,7 +27,9 @@ void ui_backdrop_suspend(int on) { backdrop_suspended = on != 0; }
 static int busy_on = 0;
 static int overlay_depth = 0;
 void ui_overlay_enter(void) { overlay_depth++; }
-void ui_overlay_leave(void) { if (overlay_depth > 0) overlay_depth--; }
+static u64 overlay_left_t = 0;
+void ui_overlay_leave(void) { if (overlay_depth > 0) overlay_depth--; overlay_left_t = gettime(); }
+int  ui_overlay_recent(int ms) { return overlay_left_t && ticks_to_millisecs(gettime() - overlay_left_t) < (u32)ms; }
 int  ui_overlay_open(void) { return overlay_depth > 0; }
 static char busy_title[80], busy_msg[220];
 static u64 busy_last = 0;
