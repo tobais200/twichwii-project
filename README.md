@@ -1,6 +1,17 @@
 # TwitchWii
 Unofficial Twitch client for the Nintendo Wii (homebrew). Browse live streams, categories and channels, watch live streams and recent VODs, play a channel's most popular clips, and use live chat (read anonymously, or write when signed in) directly from the Wii with a Twitch-style interface. Active channel polls appear at the top of the live chat (read-only); you pick an option with the D-Pad and open a QR code with A to vote on twitch.tv from your phone — the Wii does not vote. Installs as a Wii Menu channel (WAD) or a Homebrew Channel app.
 
+## What's new in v1.3
+
+Performance and stability release (no new screens).
+
+- **Smoother video (30 fps first):** the player now reads each variant's `FRAME-RATE` and prefers 30 fps over 60 fps at the same height (360p30 beats 360p60; 270p30 beats 360p60). In companion **proxy** mode the server now also offers a 160p fallback (`variants=1`, backward compatible with older apps/servers), so the app can drop to 160p when the console can't keep up.
+- **Lighter decoding:** the H.264 deblocking (loop) filter is skipped from 240p up (360p/270p) and restored on 160p.
+- **TwitchWii playback fluency and recovery:** video thread priority raised, a frame-store timeout, a picture-lock with starvation fallback, quality drop after 8 s of heavy dropping, tighter network timeouts, a watchdog that restarts stalled/frozen playback with back-off, and automatic master-playlist reload. Mid-stream the demuxer is reopened every ~90 segments (only with a healthy buffer) to stop a slow memory leak.
+- **Chat:** animated emotes freeze while the video is struggling (not during the first seconds or right after closing a QR) and resume when it recovers. Polling is paused when the chat column is hidden.
+- **Companion server:** the transcoder now outputs Baseline profile, level 3.0, no B-frames (more compatible and cheaper to decode); `ffmpeg` children are cleaned up on SIGTERM as well as Ctrl+C; a single `Cache-Control` header is sent.
+- Version 1.3 in `meta.xml` and the on-screen version.
+
 ## What's new in v1.2
 
 - **Clips:** on a channel page, open **Clips** to browse that channel's most popular clips (periods: 24 hours, 7 days, 30 days, or all time). The list is paged with + / −. A on a card plays it immediately. B returns to the clips list.
