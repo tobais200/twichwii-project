@@ -86,7 +86,7 @@ void ui_logo(int x, int y, int s) {
 
 void ui_draw_cursor(void) {
     if (!in_ptr.valid) return;
-    /* mano clasica de la Wii (jugador 1); el punto activo es la punta del indice */
+    /* mano blanca al estilo del puntero de la Wii (arte original); el punto activo es la punta del indice */
     gfx_blit_argb(cursor_wii_argb, cursor_wii_w, cursor_wii_h, in_ptr.x - cursor_wii_hx, in_ptr.y - cursor_wii_hy);
 }
 

@@ -1,87 +1,166 @@
-# Genera el cursor clasico de mano de la Wii (guante blanco, borde oscuro, brillo celeste, "1" en la palma)
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageChops
-import sys, math
-W,H=40,48; S=8
-HX,HY=14,3          # hotspot = punta del indice (px del sprite)
+"""Original Wii-feel pointing-hand cursor (not a Nintendo asset).
+Simple, flat, youthful white hand: index up, other fingers curled compactly.
+No wrinkles, knuckle lines, cuff, glove seams, or player-number mark.
+Crisp thin dark outline + soft drop shadow.
+"""
+from PIL import Image, ImageDraw, ImageFilter
 
-def shape(draw,fill=255):
-    d=draw
-    # coordenadas en px del sprite (se multiplican por S)
-    def P(pts): return [(x*S,y*S) for x,y in pts]
-    def C(cx,cy,r): d.ellipse([(cx-r)*S,(cy-r)*S,(cx+r)*S,(cy+r)*S],fill=fill)
-    def E(x0,y0,x1,y1): d.ellipse([x0*S,y0*S,x1*S,y1*S],fill=fill)
-    def RR(x0,y0,x1,y1,r): d.rounded_rectangle([x0*S,y0*S,x1*S,y1*S],radius=r*S,fill=fill)
-    # indice (capsula levemente inclinada a la izquierda)
-    d.polygon(P([(10.6,6),(17.4,6),(18.6,24),(11.6,24)]),fill=fill)
-    C(14,6.2,3.4)
-    # palma / puño
-    RR(10.5,21,32,40,4)
-    # nudillos de los otros tres dedos
-    C(21.6,23.2,3.4); C(26.4,24,3.3); C(30.2,26,3.1)
-    # pulgar a la izquierda
-    d.polygon(P([(10.8,26),(6.6,29),(7.4,36),(12,36)]),fill=fill)
-    E(5.0,26.2,11.6,34.8); E(7.0,31,13,38)
-    # puño de guante (puno)
-    RR(12,38.5,30.5,44.5,1.6)
+W, H = 40, 48
+S = 8
+HX, HY = 14, 3
 
-def mask(f):
-    im=Image.new('L',(W*S,H*S),0); f(ImageDraw.Draw(im)); return im
-body=mask(shape)
-def dil(m,px):
-    k=int(px*S)*2+1
-    return m.filter(ImageFilter.MaxFilter(k if k%2 else k+1))
-outline=dil(body,1.1)          # borde oscuro
-glow=dil(body,2.2)             # aro celeste
-# la dilatacion cuadrada de MaxFilter es angulosa: redondear con un blur + umbral
-def smooth(m,r=0.5): return m.filter(ImageFilter.GaussianBlur(r*S)).point(lambda v:255 if v>110 else 0)
-outline=smooth(outline); glow=smooth(glow)
+def flat_fill(draw, fill):
+    d = draw
+    def P(pts):
+        return [(x * S, y * S) for x, y in pts]
+    def C(cx, cy, r):
+        d.ellipse([(cx - r) * S, (cy - r) * S, (cx + r) * S, (cy + r) * S], fill=fill)
+    def E(cx, cy, rx, ry):
+        d.ellipse([(cx - rx) * S, (cy - ry) * S, (cx + rx) * S, (cy + ry) * S], fill=fill)
+    def RR(x0, y0, x1, y1, r):
+        d.rounded_rectangle([x0 * S, y0 * S, x1 * S, y1 * S], radius=r * S, fill=fill)
+    def cap(x0, y0, x1, y1):
+        r = (x1 - x0) / 2.0
+        cx = (x0 + x1) / 2.0
+        C(cx, y0 + r, r)
+        C(cx, y1 - r, r)
+        d.rectangle([x0 * S, (y0 + r) * S, x1 * S, (y1 - r) * S], fill=fill)
 
-canvas=Image.new('RGBA',(W*S,H*S),(0,0,0,0))
-# sombra suave
-sh=glow.filter(ImageFilter.GaussianBlur(1.6*S)).point(lambda v:int(v*0.45))
-shadow=Image.new('RGBA',canvas.size,(0,0,0,0)); shadow.putalpha(sh.transform(sh.size,Image.AFFINE,(1,0,-int(1.5*S),0,1,-int(2.2*S))))
-canvas=Image.alpha_composite(canvas,shadow)
-def layer(m,color):
-    l=Image.new('RGBA',canvas.size,color); l.putalpha(m); return l
-canvas=Image.alpha_composite(canvas,layer(glow,(0x38,0xB6,0xFF,255)))
-canvas=Image.alpha_composite(canvas,layer(outline,(0x22,0x2A,0x36,255)))
-# relleno blanco con ligero degradado
-fill=Image.new('RGBA',canvas.size,(255,255,255,255))
-grad=Image.new('RGBA',canvas.size)
-gd=ImageDraw.Draw(grad)
-for y in range(H*S):
-    t=y/(H*S); c=int(255-28*max(0,(t-0.45))/0.55)
-    gd.line([(0,y),(W*S,y)],fill=(c,c,min(255,c+4),255))
-fillimg=Image.composite(grad,Image.new('RGBA',canvas.size,(0,0,0,0)),body)
-canvas=Image.alpha_composite(canvas,fillimg)
-# detalles internos (lineas de dedos, pulgar, puño) en gris azulado
-dr=ImageDraw.Draw(canvas)
-LC=(0x7A,0x86,0x98,255)
-def ln(pts,w=0.8): dr.line([(x*S,y*S) for x,y in pts],fill=LC,width=int(w*S),joint='curve')
-ln([(18.4,22),(18.6,29)])           # indice | dedo 2
-ln([(24.0,25),(24.0,29.5)]);ln([(28.5,26.8),(28.6,30)])
-ln([(11.6,30),(14.6,34.4),(18.4,35)],0.8)   # pulgar
-# cuff
-dr.line([(12.2*S,38.6*S),(30.4*S,38.6*S)],fill=(0x38,0xB6,0xFF,255),width=int(1.1*S))
-# "1" en la palma
-try: f=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',int(9.5*S))
-except Exception as e: print(e); f=ImageFont.load_default()
-dr.text((24.4*S,34.2*S),"1",font=f,fill=(0x00,0x8C,0xE6,255),anchor='mm')
-out=canvas.resize((W,H),Image.LANCZOS)
-out.save('cursor.png')
-# vista previa
-def prev(bg,name,scale=6):
-    im=Image.new('RGBA',(W,H),bg); im=Image.alpha_composite(im,out); return im.resize((W*scale,H*scale),Image.NEAREST)
-sheet=Image.new('RGBA',(W*6*4+50,H*6+20),(40,40,40,255))
-for i,bg in enumerate([(0x0e,0x0e,0x10,255),(0x18,0x14,0x2a,255),(0xEE,0xEE,0xEE,255),(0x53,0xFC,0x18,255)]):
-    sheet.paste(prev(bg,''),(10+i*(W*6+10),10))
-sheet.convert('RGB').save('preview-zoom.png')
-# C array (ARGB, premultiplicado no)
-px=out.load()
-with open('cursor_wii.c','w') as f:
-    f.write('/* Cursor clasico de mano de la Wii (guante blanco, borde oscuro, aro celeste, "1" de jugador 1).\n   Generado con tools/gen_cursor.py: %dx%d ARGB8888, punto activo (punta del indice) en (%d,%d). */\n'%(W,H,HX,HY))
-    f.write('#include <gctypes.h>\nconst int cursor_wii_w = %d, cursor_wii_h = %d, cursor_wii_hx = %d, cursor_wii_hy = %d;\n'%(W,H,HX,HY))
-    f.write('const u32 cursor_wii_argb[%d*%d] = {\n'%(W,H))
+    # --- Palm first (wide rounded body, almost rectangular, no pointed wrist) ---
+    # wider at the bottom so it reads as a hand/wrist, not a teardrop
+    RR(9.6, 21.2, 24.6, 38.0, 6.2)
+    E(17.1, 35.6, 7.4, 5.0)  # wide rounded heel, not a point
+
+    # --- Index: slender, slightly tapered, friendly rounded tip ---
+    cap(11.55, 2.25, 16.25, 22.4)
+    # slightly fuller rounded tip (youthful, not a blunt stick)
+    C(13.90, 4.70, 2.70)
+
+    # --- Curled fingers: compact fist to the right of the index ---
+    # three overlapping circles along a gentle arc, kept as a single mass
+    # but with a soft scalloped top so it reads as fingers, not a kidney bean
+    C(18.8, 20.2, 3.70)   # inner, tucked against the index
+    C(23.0, 19.3, 3.95)   # middle, slightly higher
+    C(27.0, 20.6, 3.85)   # outer
+    # solid under-fill so there are no holes between fingers
+    RR(17.0, 20.0, 29.2, 29.6, 4.2)
+    C(22.6, 27.6, 4.6)
+
+    # tight webbing at the base of the index (keeps a crisp inner corner
+    # on the RIGHT of the index, where it meets the fist)
+    C(14.0, 21.6, 3.05)
+
+    # --- Thumb: short vertical-ish oval on the left, mid-palm ---
+    E(8.35, 26.8, 3.70, 4.55)
+    d.polygon(P([
+        (7.4, 23.2), (12.0, 22.8), (12.4, 30.4), (7.0, 30.0),
+    ]), fill=fill)
+    C(8.5, 29.8, 3.15)
+    C(11.2, 32.4, 4.2)   # smooth the thumb / lower-palm join
+    C(10.4, 35.6, 3.4)
+
+
+def mask_from(fn):
+    im = Image.new("L", (W * S, H * S), 0)
+    fn(ImageDraw.Draw(im))
+    return im
+
+body = mask_from(lambda d: flat_fill(d, 255))
+
+def dilate(m, px):
+    k = int(round(px * S)) * 2 + 1
+    if k < 1:
+        k = 1
+    if k % 2 == 0:
+        k += 1
+    return m.filter(ImageFilter.MaxFilter(k))
+
+def smooth_bin(m, blur=0.20, thr=128):
+    return m.filter(ImageFilter.GaussianBlur(blur * S)).point(lambda v: 255 if v > thr else 0)
+
+outline = smooth_bin(dilate(body, 0.95), 0.18, 130)
+
+shadow_src = dilate(body, 0.35).filter(ImageFilter.GaussianBlur(1.15 * S))
+shadow = shadow_src.transform(
+    shadow_src.size, Image.AFFINE, (1, 0, -int(1.4 * S), 0, 1, -int(1.9 * S))
+).point(lambda v: int(min(255, v * 0.46)))
+
+canvas = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
+sh_layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+sh_layer.putalpha(shadow)
+canvas = Image.alpha_composite(canvas, sh_layer)
+
+ol = Image.new("RGBA", canvas.size, (24, 28, 34, 255))
+ol.putalpha(outline)
+canvas = Image.alpha_composite(canvas, ol)
+
+fill = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+gd = ImageDraw.Draw(fill)
+for y in range(H * S):
+    t = y / (H * S)
+    c = int(255 - 6 * max(0, (t - 0.16) / 0.84))
+    gd.line([(0, y), (W * S, y)], fill=(c, c, min(255, c + 2), 255))
+fill.putalpha(body)
+canvas = Image.alpha_composite(canvas, fill)
+
+out = canvas.resize((W, H), Image.LANCZOS)
+out.save("/workspace/cursor-wii/cursor_v2.png")
+
+def prev(bg, scale=8):
+    im = Image.new("RGBA", (W, H), bg)
+    im = Image.alpha_composite(im, out)
+    return im.resize((W * scale, H * scale), Image.NEAREST)
+
+sheet = Image.new("RGBA", (W * 8 * 4 + 50, H * 8 + 20), (40, 40, 40, 255))
+for i, bg in enumerate([
+    (0x0e, 0x0e, 0x10, 255),
+    (0x18, 0x14, 0x2a, 255),
+    (0xEE, 0xEE, 0xEE, 255),
+    (0x53, 0xFC, 0x18, 255),
+]):
+    sheet.paste(prev(bg), (10 + i * (W * 8 + 10), 10))
+sheet.convert("RGB").save("/workspace/cursor-wii/preview-v2-zoom.png")
+
+a = out.split()[3]
+rows = [y for y in range(H) if max(a.getpixel((x, y)) for x in range(W)) > 24]
+cols = [x for x in range(W) if max(a.getpixel((x, y)) for y in range(H)) > 24]
+print("opaque bbox x", cols[0], cols[-1], "y", rows[0], rows[-1],
+      "size", cols[-1]-cols[0]+1, "x", rows[-1]-rows[0]+1)
+
+px = out.load()
+HX, HY = 14, 3
+for y in range(H):
+    xs = [x for x in range(W) if px[x, y][3] > 180 and px[x, y][0] > 200]
+    if xs:
+        print("first white row", y, "xs", xs, "mid", (xs[0]+xs[-1]) // 2)
+        HX, HY = (xs[0] + xs[-1]) // 2, y
+        break
+for y in range(H):
+    xs = [x for x in range(W) if a.getpixel((x, y)) > 40]
+    if xs:
+        print("first aa row", y, "xs", xs)
+        break
+print("HOTSPOT", HX, HY)
+
+with open("/workspace/cursor-wii/cursor_wii_v2.c", "w") as f:
+    f.write(
+        "/* Original pointing-hand cursor inspired by the general feel of a Wii pointer\n"
+        "   (not a Nintendo asset). %dx%d ARGB8888, hotspot (fingertip) at (%d,%d).\n"
+        "   Generated with tools/gen_cursor.py. */\n" % (W, H, HX, HY)
+    )
+    f.write("#include <gctypes.h>\n")
+    f.write(
+        "const int cursor_wii_w = %d, cursor_wii_h = %d, cursor_wii_hx = %d, cursor_wii_hy = %d;\n"
+        % (W, H, HX, HY)
+    )
+    f.write("const u32 cursor_wii_argb[%d*%d] = {\n" % (W, H))
     for y in range(H):
-        f.write('    '+','.join('0x%02X%02X%02X%02X'%(px[x,y][3],px[x,y][0],px[x,y][1],px[x,y][2]) for x in range(W))+',\n')
-    f.write('};\n')
+        f.write(
+            "    "
+            + ",".join(
+                "0x%02X%02X%02X%02X" % (px[x, y][3], px[x, y][0], px[x, y][1], px[x, y][2])
+                for x in range(W)
+            )
+            + ",\n"
+        )
+    f.write("};\n")
