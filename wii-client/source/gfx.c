@@ -372,28 +372,6 @@ void gfx_blit(const u32 *p, int pw, int ph, int x, int y) {
     }
 }
 
-/* ARGB8888 con alfa (cursor de mano). Respeta el recorte actual. */
-void gfx_blit_argb(const u32 *p, int pw, int ph, int x, int y) {
-    int j, i;
-    for (j = 0; j < ph; j++) {
-        int yy = y + j;
-        if (yy < cy0 || yy >= cy1) continue;
-        for (i = 0; i < pw; i++) {
-            int xx = x + i;
-            if (xx < cx0 || xx >= cx1) continue;
-            u32 s = p[j * pw + i]; unsigned a = s >> 24;
-            if (!a) continue;
-            u32 *dp = &canvas[yy * SCR_W + xx];
-            if (a == 255) { *dp = s & 0xFFFFFF; continue; }
-            u32 dv = *dp; unsigned ia = 255 - a;
-            unsigned r = (((s >> 16) & 255) * a + ((dv >> 16) & 255) * ia + 127) / 255;
-            unsigned g = (((s >> 8) & 255) * a + ((dv >> 8) & 255) * ia + 127) / 255;
-            unsigned bb = ((s & 255) * a + (dv & 255) * ia + 127) / 255;
-            *dp = (r << 16) | (g << 8) | bb;
-        }
-    }
-}
-
 int utf8_next(const char **ps) {
     const unsigned char *s = (const unsigned char *)*ps;
     int c = *s;

@@ -86,8 +86,12 @@ void ui_logo(int x, int y, int s) {
 
 void ui_draw_cursor(void) {
     if (!in_ptr.valid) return;
-    /* mano blanca al estilo del puntero de la Wii (arte original); el punto activo es la punta del indice */
-    gfx_blit_argb(cursor_wii_argb, cursor_wii_w, cursor_wii_h, in_ptr.x - cursor_wii_hx, in_ptr.y - cursor_wii_hy);
+    int x = in_ptr.x, y = in_ptr.y;
+    /* flecha propia: sombra + borde blanco + relleno de acento */
+    gfx_tri(x + 2, y + 3, x + 2, y + 25, x + 18, y + 19, 0x000000);
+    gfx_tri(x, y, x, y + 23, x + 17, y + 17, 0xFFFFFF);
+    gfx_tri(x + 2, y + 5, x + 2, y + 18, x + 12, y + 15, C_ACCENT);
+    gfx_line(x + 6, y + 18, x + 10, y + 26, 4, 0xFFFFFF);
 }
 
 void ui_present(void) {
@@ -329,7 +333,7 @@ static void kb_rects_merge(kb_rect_t *L, int *n) {
 static void kb_restore(const kb_rect_t *R) {
     for (int y = R->y0; y < R->y1; y++) memcpy(canvas + y * SCR_W + R->x0, kb_snap + y * SCR_W + R->x0, (R->x1 - R->x0) * sizeof(u32));
 }
-#define KB_CURSOR_RECT(L, n, x, y) kb_rect_add(L, n, (x) - cursor_wii_hx - 1, (y) - cursor_wii_hy - 1, (x) - cursor_wii_hx + cursor_wii_w + 1, (y) - cursor_wii_hy + cursor_wii_h + 1)
+#define KB_CURSOR_RECT(L, n, x, y) kb_rect_add(L, n, (x) - 1, (y) - 1, (x) + 22, (y) + 30)
 
 #ifdef KBD_BENCH
 #include <stdarg.h>

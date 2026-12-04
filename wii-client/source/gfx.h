@@ -42,7 +42,6 @@ void gfx_ring(int cx, int cy, int r, int t, u32 c, int a);
 void gfx_tri(int x0, int y0, int x1, int y1, int x2, int y2, u32 c);
 void gfx_line(int x0, int y0, int x1, int y1, int th, u32 c);
 void gfx_blit(const u32 *px, int pw, int ph, int x, int y);          /* imagen RGB sin escala */
-void gfx_blit_argb(const u32 *px, int pw, int ph, int x, int y);     /* imagen ARGB8888 con alfa, sin escala */
 int  gfx_text(const Font *f, int x, int y, const char *utf8, u32 c);
 int  gfx_text_w(const Font *f, const char *utf8);
 /* texto recortado a maxw pixeles con "..." */
