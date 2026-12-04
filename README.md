@@ -10,6 +10,7 @@ Performance and stability release (no new screens).
 - **TwitchWii playback fluency and recovery:** video thread priority raised, a frame-store timeout, a picture-lock with starvation fallback, quality drop after 8 s of heavy dropping, tighter network timeouts, a watchdog that restarts stalled/frozen playback with back-off, and automatic master-playlist reload. Mid-stream the demuxer is reopened every ~90 segments (only with a healthy buffer) to stop a slow memory leak.
 - **Chat:** animated emotes freeze while the video is struggling (not during the first seconds or right after closing a QR) and resume when it recovers. Polling is paused when the chat column is hidden.
 - **Companion server:** the transcoder now outputs Baseline profile, level 3.0, no B-frames (more compatible and cheaper to decode); `ffmpeg` children are cleaned up on SIGTERM as well as Ctrl+C; a single `Cache-Control` header is sent.
+- **Classic Wii cursor:** the on-screen pointer is now the familiar white Wii hand (with the light-blue player-1 outline) instead of the purple arrow. Same size and pointing tip in 4:3 and 16:9.
 - Version 1.3 in `meta.xml` and the on-screen version.
 
 ## What's new in v1.2

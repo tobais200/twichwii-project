@@ -76,6 +76,9 @@ enum { BS_NORMAL = 0, BS_ACCENT, BS_GHOST, BS_ICON };
 int  ui_button(int x, int y, int w, int h, const char *label, int icon, int style, int focus);
 void ui_present(void);
 void ui_draw_cursor(void);
+/* cursor de mano clasico de la Wii (cursor_wii.c): sprite ARGB, punto activo en la punta del indice */
+extern const int cursor_wii_w, cursor_wii_h, cursor_wii_hx, cursor_wii_hy;
+extern const u32 cursor_wii_argb[];
 void ui_set_backdrop(void (*fn)(void));
 void ui_backdrop_suspend(int on);
 void ui_backdrop(int dim);
