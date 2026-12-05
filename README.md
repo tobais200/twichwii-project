@@ -5,11 +5,10 @@ Unofficial Twitch client for the Nintendo Wii (homebrew). Browse live streams, c
 
 Performance and stability release (no new screens).
 
-- **Smoother video (30 fps first):** the player now reads each variant's `FRAME-RATE` and prefers 30 fps over 60 fps at the same height (360p30 beats 360p60; 270p30 beats 360p60). In companion **proxy** mode the server now also offers a 160p fallback (`variants=1`, backward compatible with older apps/servers), so the app can drop to 160p when the console can't keep up.
+- **Smoother video (30 fps first):** the player now reads each variant's `FRAME-RATE` and prefers 30 fps over 60 fps at the same height (360p30 beats 360p60; 270p30 beats 360p60).
 - **Lighter decoding:** the H.264 deblocking (loop) filter is skipped from 240p up (360p/270p) and restored on 160p.
 - **TwitchWii playback fluency and recovery:** video thread priority raised, a frame-store timeout, a picture-lock with starvation fallback, quality drop after 8 s of heavy dropping, tighter network timeouts, a watchdog that restarts stalled/frozen playback with back-off, and automatic master-playlist reload. Mid-stream the demuxer is reopened every ~90 segments (only with a healthy buffer) to stop a slow memory leak.
 - **Chat:** animated emotes freeze while the video is struggling (not during the first seconds or right after closing a QR) and resume when it recovers. Polling is paused when the chat column is hidden.
-- **Companion server:** the transcoder now outputs Baseline profile, level 3.0, no B-frames (more compatible and cheaper to decode); `ffmpeg` children are cleaned up on SIGTERM as well as Ctrl+C; a single `Cache-Control` header is sent.
 - Version 1.3 in `meta.xml` and the on-screen version.
 
 ## What's new in v1.2
@@ -26,10 +25,6 @@ This project is licensed under the [GNU General Public License v3.0](LICENSE).
 FFmpeg and the other vendored libraries keep their own licenses; see `wii-client/licenses/`. FFmpeg is licensed under the GNU Lesser General Public License v2.1.
 
 Intro music: Claude Debussy, *Rêverie* (arr. soprano saxophone and piano), performed by David Hernando Vitores (2015), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_R%C3%AAverie_-_Arr_for_Soprano_saxophone_and_piano_-_David_Hernando_Vitores.ogg).
-
-## Companion server (optional)
-
-The app works without a PC server (it can talk to Twitch over HTTPS). To use HTTP proxy or transcoded playback, run `server/twitchwii_server.py` on a computer on the same network and enter that PC's IP address in Settings. See `server/README.md` for options. Tokens and Helix client secrets are optional and are read from command-line flags or environment variables; they are not stored in the repository.
 
 ## Languages
 
